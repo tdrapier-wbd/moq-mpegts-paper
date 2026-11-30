@@ -319,6 +319,8 @@ The silence reached both hosts' independent SRT sessions in the same second, so 
 
 Outside the silence, `ma`'s pacer kept its late drops at the start-up's 410–411 over both runs, with no stall, underrun, mute or rejoin and no content gap over 34 ms; its clock trim followed the source between −16 and +15 ppm. The export's release clock left its tolerance once, for 5.6 min, its margin down to 1.0 s of the 2 s delay, with nothing dropped and the pacer's trim unmoved at about −11 ppm.
 
+**At 40.5 h the second run lost its teletext for good.** The feed was clean at both ingests and on three shadows reading it on the primary, yet the window's export fell 136 ms behind its release schedule. The relay ended its subscription to the teletext track (PID 131) as lagged, and the export, refused as too far behind, ended that rendition and kept the others, as upstream's export does for any failed track while another still reads. Its output carried every other PID and none on 131, which the site's monitor flagged as a zero-bitrate PID; the video PID went quiet for 1.45 s in the same episode. What stalled the export is not established: no memory limit, memory pressure or change in its CPU use shows at it.
+
 ### Part F: on `--on-stall mute`, every hand-off lane rides through a step in the source's clock, either way, and through its silence, once the segmented lane's packager withdraws on a forward step and its pacer resumes after a rejoin
 
 | Replay | `ma` | `pt` | `seg` |
