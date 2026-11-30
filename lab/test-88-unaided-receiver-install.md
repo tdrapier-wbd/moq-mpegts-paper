@@ -1,6 +1,6 @@
 # T88 — A receive stage a third party installs unaided
 
-**State: designed, kit built; not rehearsed, not run.** Criteria fixed below before anything is handed over. Nothing goes to the receiving site without the author's go-ahead and the site's agreement.
+**State: the rehearsal is running (step 0), a 2022-7 pair of receivers on two trial relays; not handed over.** Criteria fixed below before anything is handed over. Nothing goes to the receiving site without the author's go-ahead and the site's agreement.
 
 ## Objective
 
@@ -10,7 +10,7 @@ It tests the package and its instructions, not the transport: every part of the 
 
 ## Environment
 
-- **Source:** a trial relay on the primary with a certificate that persists across its restarts, fed by its own import of the contribution from the hand-off host's loopback group, both at the build the package ships. The standing relay will not do: it generates its certificate at each start, and a generated one lasts 14 days, so a pinned fingerprint fails at its first restart; and a client of another build may refuse its catalog (current `main` refuses the standing one's). The receiver holds a subscribe-scoped token for the one broadcast, delivered out of band.
+- **Source:** two trial relays, one on each hand-off host, each with a certificate that persists across its restarts (a year's self-signed P-256, pinned by its SHA-256) and its own token key, fed by two imports of that host's copy of the contribution, media-aware (`ma`) and passthrough (`pt`), all at the build the package ships ([`trial-relay.sh`](kits/t88/trial-relay.sh)). Each receiver holds a subscribe token for one broadcast, carrying its own ID to revoke it by. The standing relay will not do: it generates its certificate at each start, and a generated one lasts 14 days, so a pinned fingerprint fails at its first restart; and a client of another build may refuse its catalog (current `main` refuses the standing one's). The token is delivered out of band.
 - **Receiver host:** the site's, Linux x86-64, any distribution he runs; a VM is allowed and recorded. Outbound UDP to the relay's port; no inbound port. Its clock disciplined by NTP or PTP, recorded.
 - **Output:** RTP, unicast or multicast, into a spare input of his probe and multiviewer. With no spare input it stands in for the media-aware feed for the window, which is then the comparison's lost arm and is recorded so.
 - **Comparison:** the media-aware lane the site already receives over SRT, whose chain is the same export and pacer on our secondary.
@@ -20,12 +20,12 @@ It tests the package and its instructions, not the transport: every part of the 
 [`lab/kits/t88/`](kits/t88/README.md), its page the instructions; `make-package.sh` builds the package from built binaries; placeholders for every address and credential.
 
 - `moq` at the trial relay's build and `mpegts-pacer` at its tagged release, with their checksums and the oldest glibc they accept (2.39 for builds on the hosts; a site on an older distribution needs a build for it).
-- An install script that checks its preconditions before changing anything and exits non-zero on the first failure: architecture, clock synchronised, the relay reachable and its certificate's fingerprint matching the one supplied, the token accepted for the broadcast, the output address reachable. It then installs one service, running as its own user, that restarts on exit and at boot: `moq export ts` into `mpegts-pacer --stream-clock` with the lane's rate and cushion, RTP out.
+- An install script that checks its preconditions before changing anything and exits non-zero on the first failure: architecture, clock synchronised, the relay reachable and its certificate's fingerprint matching the one supplied, the token accepted for the broadcast, the output address reachable. It then installs one service, running as its own user, that restarts on exit and at boot: `moq export ts` into `mpegts-pacer --stream-clock` with the lane's rate and cushion, RTP out. `MODE=passthrough` exports the source's bytes instead; two receivers in that mode with the same rate and SSRC send identical RTP, an ST 2022-7 pair. A multicast output leaves on the route the host has for the group.
 - A `status` command: the service's state, its restarts, and the pacer's counters (output rate, stuffing, late drops, mutes).
 - `upgrade` from a second package version, and `uninstall`, which leaves nothing behind.
 - One page of instructions: what it needs, the three values he supplies (relay address and fingerprint, token, output address), the commands, what `status` should read, and what to send us if it does not.
 
-**Checked before the rehearsal**, on current `main` and the pacer's 0.1.1: on loopback, `run.sh` against a relay holding a year-long self-signed certificate, pinned by its SHA-256, sent the recorded contribution as RTP at the set 11.0 Mb/s, 365,702 packets in 50 s with no continuity error; the pacer dropped 156 late packets in its first 10 s and none after, and the token appeared in no log. On a Linux host, the package builds and `check` passes every step to the relay, then refuses a malformed fingerprint and an unreachable relay, each with its reason. Install, upgrade and removal have not run: they are the rehearsal's.
+**Checked before the rehearsal**, on current `main` and the pacer's 0.1.1: on loopback, `run.sh` against a relay holding a year-long self-signed certificate, pinned by its SHA-256, sent the recorded contribution as RTP at the set 11.0 Mb/s, 365,702 packets in 50 s with no continuity error; the pacer dropped 156 late packets in its first 10 s and none after, and the token appeared in no log. On a Linux host, the package builds and `check` passes every step to the relay, then refuses a malformed fingerprint and an unreachable relay, each with its reason. **Rehearsal, so far:** on two hosts that had never run the package, one per trial relay, in passthrough, each installed from the page in 18 s from unpacking, every check passing; in the first minute both legs ran, 116,579 slots were identical on both and none differed or was missing from both ([`t88-pair-grade.py`](scripts/t88-pair-grade.py), counters only). `status` printed the journal's colour codes and harmless UDP-buffer warnings; the upgrade's version leaves both out.
 
 ## Procedure
 
@@ -42,6 +42,7 @@ It tests the package and its instructions, not the transport: every part of the 
 2. **As good as the lane beside it.** Over the 24 h on his probe: no more TR 101 290 priority 1 errors than the comparison lane, outside those both show in the same minute (the source's); no video or audio loss alarm on it that the comparison does not show in the same minute.
 3. **Unattended.** No action by him from the first picture to the upgrade; after the relay restart it resumes on its own within 30 s, by `status` and his alarm log.
 4. **Upgrade and removal.** Both done from the page with no answer classed _instructions defect_; after `uninstall` no unit, user, file or listening socket of the package remains.
+5. **A pair (the rehearsal's, and the site's 2022-7 trial).** Two receivers in passthrough, each from its own relay, send identical RTP: over the 24 h no slot both carried differs, and through each relay's restart the merge misses no slot, the restarted leg back within 30 s.
 
 ## Limits, stated in advance
 

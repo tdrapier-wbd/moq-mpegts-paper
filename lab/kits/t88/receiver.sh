@@ -59,11 +59,16 @@ check() {
 	ok "route to the output ${OUTPUT%:*}"
 	local err bytes
 	err=$(mktemp)
-	local sep='?'
+	local sep='?' mode=()
 	[[ $RELAY_URL == *\?* ]] && sep='&'
+	case ${MODE:-media-aware} in
+	media-aware) ;;
+	passthrough) mode=(--passthrough) ;;
+	*) fail "MODE must be media-aware or passthrough, not $MODE" ;;
+	esac
 	bytes=$(MOQ_CONNECT="$RELAY_URL${sep}jwt=$TOKEN" timeout 20 "$PKG/bin/moq" \
 		--connect-tls-fingerprint "$RELAY_FINGERPRINT" --broadcast "$BROADCAST" export ts --delay 2s \
-		2>"$err" | head -c 1880000 | wc -c)
+		${mode[@]+"${mode[@]}"} 2>"$err" | head -c 1880000 | wc -c)
 	if [ "$bytes" -lt 1880000 ]; then
 		local why="the relay did not answer within 20 s (network or firewall: outbound UDP to its port)"
 		grep -qiE 'fingerprint|certificate' "$err" && why="the relay's certificate does not match RELAY_FINGERPRINT"
@@ -149,8 +154,8 @@ status() {
 		echo "  pacer: no sample yet (one every 10 s once media flows)"
 	fi
 	echo "  last warnings:"
-	journalctl -u "$NAME" -o cat -n 2000 2>/dev/null | grep -E 'WARN|ERROR|FAIL|STALL' | tail -3 | cut -c1-200 |
-		sed 's/^/    /'
+	journalctl -u "$NAME" -o cat -n 2000 2>/dev/null | sed -E 's/\x1b\[[0-9;]*m//g' |
+		grep -E 'WARN|ERROR|FAIL|STALL' | grep -v 'moq_sock::bind' | tail -3 | cut -c1-200 | sed 's/^/    /'
 }
 
 upgrade() {

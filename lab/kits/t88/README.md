@@ -17,14 +17,15 @@ This package receives one MPEG-TS service over MoQ from a relay on the internet 
    tar xzf moq-receiver-<version>.tar.gz && cd moq-receiver-<version>
    ```
 
-2. Copy `receiver.env.example` to `receiver.env` and fill in the four values from the sender and your RTP destination (`OUTPUT`, as `ip:port`). Leave the rest. The file holds the token: keep it private.
-3. Check, which changes nothing and stops at the first problem it finds, saying what it is:
+2. Copy `receiver.env.example` to `receiver.env` and fill in the four values from the sender and your RTP destination (`OUTPUT`, as `ip:port`). Set `MODE` if the sender names one. Leave the rest. The file holds the token: keep it private. A multicast `OUTPUT` goes out with TTL 1 on the interface your routing table gives the group; to pick the interface, add a route, for example `ip route add 239.1.1.1/32 dev eth1`.
+3. **For an ST 2022-7 pair**, install the package on two hosts, one per network, each with its own `receiver.env` from the sender: `MODE=passthrough`, and the same `RATE` and `SSRC` on both. The two hosts then send identical RTP, which the receiver merges.
+4. Check, which changes nothing and stops at the first problem it finds, saying what it is:
 
    ```bash
    ./receiver.sh check receiver.env
    ```
 
-4. Install. It runs the same checks first, then starts the service and prints its status:
+5. Install. It runs the same checks first, then starts the service and prints its status:
 
    ```bash
    sudo ./receiver.sh install receiver.env
@@ -38,7 +39,7 @@ The service should be live on your equipment within about 15 s. Once installed, 
 sudo moq-receiver status
 ```
 
-Healthy reads `ActiveState=active`, a pacer sample with `state=Live` and `media_rate_bps` near the service's rate. `late_drops`, `underruns`, `stalls` and `muted` count since the service last started; `NRestarts` counts its restarts. If the sender's relay is restarted or the network drops for a moment, the service recovers by itself within about 30 s, and `NRestarts` may go up by one.
+Healthy reads `ActiveState=active`, a pacer sample with `state=Live` and `media_rate_bps` near the service's rate. `late_drops`, `underruns`, `stalls` and `muted` count since the service last started; `NRestarts` counts its restarts. If the sender's relay is restarted or the network drops for a moment, the service recovers by itself within about 30 s, and `NRestarts` may go up by one. The journal's warnings about UDP buffer sizes, and on `MODE=passthrough` the occasional `media skipped upstream` of a few milliseconds, are harmless: nothing is lost, and `status` leaves the buffer warnings out.
 
 ## Upgrade and remove
 
