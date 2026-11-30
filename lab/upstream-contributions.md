@@ -42,15 +42,13 @@ The PR found the exporter authoring DTS after PTS on B pictures, fixed by #4500 
 
 ### The exporter locked its PSI on half a catalog — closed, by a better fix than the one proposed
 
-`export ts` built PAT and PMT once a header and video track had resolved, then aborted with `TS track layout changed after PAT/PMT was emitted` when a later track arrived — a race decided by codec, not timing: AAC registers on its first PES, H.264 waits for inline SPS in a keyframe, so audio-first streams reliably lock PSI on an audio-only layout ([#1979](https://github.com/moq-dev/moq/issues/1979)).
+`export ts` built PAT and PMT once a header and video track had resolved, then aborted with `TS track layout changed after PAT/PMT was emitted` when a later track arrived, whenever audio resolved before video ([#1979](https://github.com/moq-dev/moq/issues/1979)).
 
 This campaign proposed gating PSI on the PMT's declared elementary-stream count as `expected_tracks` ([#1980](https://github.com/moq-dev/moq/pull/1980)). Upstream read the problem as container-finality signalling in general, not MPEG-TS alone, and closed it with catalog reservation gating ([#2072](https://github.com/moq-dev/moq/pull/2072)): one reservation per PMT-declared track until its config resolves, catalog withheld until the last drops — the same rule without a container-specific catalog field, and the gate the open-GOP fix above requires.
 
 ### The DVB service layer — closed
 
 The `mpegts` catalog modelled per-PID PMT info and verbatim elementary streams only, so `export ts` rebuilt just PAT and PMT and lost service name and provider, service type, NIT, TSID, ONID and the PMT's own PID. Reported as [#2433](https://github.com/moq-dev/moq/issues/2433), prototyped as [#2434](https://github.com/moq-dev/moq/pull/2434). Upstream declined DVB-specific shape in favour of proxying PIDs ([#2440](https://github.com/moq-dev/moq/pull/2440): service record through the catalog, SI rebuilt on export keyed by PID). Measured before and after in [T2](test-2-media-aware-transparency.md).
-
-Carriage keyed by PID, not by table, is why the EIT question below is one PID carrying two tables, not a new field.
 
 ### EIT, and where carried SI should live — the question we priced
 
@@ -74,9 +72,9 @@ Export waited for every SI entry, so a track that never resolved left the progra
 
 | Step | Change | Verification |
 | --- | --- | --- |
-| [#2967](https://github.com/moq-dev/moq/pull/2967) | one PCR per 25 ms media-time grid on adaptation-field-only packets; PCR reserved bits corrected | file, P0: every interval 25.000 ms; above 40 ms 210 → 0; sub-millisecond 85.4 % → 0 % |
-| [#2984](https://github.com/moq-dev/moq/issues/2984) → [#3006](https://github.com/moq-dev/moq/pull/3006) | stdout paced on each frame's timestamp, which it had discarded, leaving 87.2 % of PCR packets back to back | pipe: on grid 27.4 % → 56.9 %; end to end unchanged, because a pacer consumes bytes, not arrival times |
-| [#3334](https://github.com/moq-dev/moq/issues/3334) → [#3351](https://github.com/moq-dev/moq/pull/3351) | export sliced on the PCR grid, so a PCR can sit inside a frame's bytes | file/pipe: byte adjacency 50.31 % → 0 %, releases outside ±10 ms 491/799 → 0–4/745; wire, a contribution clip: adjacency 0.0 %, 2 of 4,779 outside ±10 ms |
+| [#2967](https://github.com/moq-dev/moq/pull/2967) | one PCR per 25 ms media-time grid on adaptation-field-only packets; PCR reserved bits corrected | file, P0: every interval 25.000 ms |
+| [#2984](https://github.com/moq-dev/moq/issues/2984) → [#3006](https://github.com/moq-dev/moq/pull/3006) | stdout paced on each frame's timestamp, which it had discarded, leaving 87.2 % of PCR packets back to back | pipe: on grid 27.4 % → 56.9 %; end to end unchanged |
+| [#3334](https://github.com/moq-dev/moq/issues/3334) → [#3351](https://github.com/moq-dev/moq/pull/3351) | export sliced on the PCR grid, so a PCR can sit inside a frame's bytes | file, pipe and wire: no PCR adjacent to a frame's bytes; at most 4 releases outside ±10 ms |
 
 **State.** Closed; nothing further owed. With all three fixed the wire still carries 12.2 % of intervals above 40 ms, because a coded frame's bytes belong to its 40 ms of media; the downstream pacer clears the gate (T19 measurement 11, [evidence](evidence.md) §3.2). Our [#3335](https://github.com/moq-dev/moq/pull/3335) added `test/ts/pcr-timing.py`. **Open:** the share above 40 ms varies by clip, 0–25 %, unexplained.
 
@@ -136,7 +134,11 @@ Export waited for every SI entry, so a track that never resolved left the progra
 
 **Verified** before and after the merge on the 72 s excerpt of `contrib-10m.ts`: a clean feed logs nothing; twenty aligned 7-packet drops read 28 continuity errors, exactly TSDuck's count; one TEI packet reads one transport error; twenty unaligned cuts read 20 sync losses and 40 sync-byte errors. Through `srt-live-transmit`, sync losses climb from the first second: its zero-padding of short reads, which the counter now shows directly.
 
-**State:** merged, with the maintainer's fix for a `PTS_error` that grew on a PID a PMT revision dropped; our two offered follow-ups on its per-PID state (at most about 1.5 MB per importer) have had no answer. **Open:** an unsignalled forward PCR jump under 1 s stretches the program clock and counts as late tables; the counters stop at ingest. The SRT link's own health (RTT, loss, retransmits, too-late drops) is planned on [#9776](https://github.com/moq-dev/moq/issues/9776) as quests `m3/srt-fork`, then `m3/srt-link-health`.
+**State:** merged, with the maintainer's fix for a `PTS_error` that grew on a PID a PMT revision dropped; our two offered follow-ups on its per-PID state (at most about 1.5 MB per importer) have had no answer. **Open:** an unsignalled forward PCR jump under 1 s stretches the program clock and counts as late tables; the counters stop at ingest; the SRT link's own health is planned on [#9776](https://github.com/moq-dev/moq/issues/9776).
+
+### Publisher timeliness at relay ingest — contributed as [#10035](https://github.com/moq-dev/moq/pull/10035)
+
+**Report.** Quest `m3/qos-publisher-timeliness`: the relay counted what arrived, not when, so the source's unflagged clock steps, its silences and the contribution sender's stalls were found by hand. **Contributed.** Three ingress counters: `drift`, a byte-weighted histogram of each live timed frame's lateness against its track's lowest offset over 60 s; `timestamp_regressions`; `stalls`, gaps over 1 s in a publisher's broadcast (per track, the feed's sparse SCTE-35 and SI tracks gave 87 false stalls in 60 s). **Verified** on the branch, loopback, a 10 Mb/s TS through `moq import ts`: steady, 0 stalls, 0 regressions and 0.06 % of drift bytes at 1 s or more; after a 5 s importer freeze, 1 stall and 4.4 %. **State:** draft. **Open:** no Prometheus rows; a constant-rate feed's healthy drift is 100–500 ms, the time a large frame takes to arrive.
 
 ---
 
@@ -376,16 +378,11 @@ Filed as [**#3925**](https://github.com/moq-dev/moq/issues/3925): conformant egr
 
 ### Four closed as completed by a planning document that changed no code
 
-[#3987](https://github.com/moq-dev/moq/pull/3987), quest files only, closed [#3798](https://github.com/moq-dev/moq/issues/3798), [#3925](https://github.com/moq-dev/moq/issues/3925), [#3926](https://github.com/moq-dev/moq/issues/3926) and [#3731](https://github.com/moq-dev/moq/issues/3731); each defect was intact on `ffa5b81b`. #3731 reopened; T11c's discovery result [posted](https://github.com/moq-dev/moq/issues/3731#issuecomment-6223909800), `moq2ts` [named](https://github.com/moq-dev/moq/issues/3731#issuecomment-6769099729) as pruned `msfts-convergence`'s consumer, and T11d's catalog-only gap [posted](https://github.com/moq-dev/moq/issues/3731#issuecomment-7064997090). Method rule: [`method-notes.md`](method-notes.md) § _A closed issue is a claim about a tracker, not about a binary_.
+[#3987](https://github.com/moq-dev/moq/pull/3987), quest files only, closed [#3798](https://github.com/moq-dev/moq/issues/3798), [#3925](https://github.com/moq-dev/moq/issues/3925), [#3926](https://github.com/moq-dev/moq/issues/3926) and [#3731](https://github.com/moq-dev/moq/issues/3731); each defect was intact on `ffa5b81b`. #3731 reopened (below, §7). Method rule: [`method-notes.md`](method-notes.md) § _A closed issue is a claim about a tracker, not about a binary_.
 
 ### #2829 and #3948, closed by #4001 — real code, and verified
 
-[#2829](https://github.com/moq-dev/moq/issues/2829) and [#3948](https://github.com/moq-dev/moq/issues/3948) closed via [#4001](https://github.com/moq-dev/moq/pull/4001) (`66440a6c`), which changes the exporter: the earliest pending frame waits, bounded by `max_age`, until every other track has shown it cannot precede it, and unchanged SI repeats are floored on the media-time grid. Verified against `84b34f54`, two replicates each, raw exporter output ([T12](test-12-dual-path-handoff.md) § _After the media-time interleave_):
-
-| Issue | `84b34f54` | `66440a6c` | Verdict |
-| --- | --- | --- | --- |
-| #2829 — interleave by arrival | 98.33 %, 98.90 % of cross-PID adjacent pairs in the same order | **100.00 %, 100.00 %** | **fixed** |
-| #3948 — SI phase set by exporter start | SDT 0.00 %, NIT 0.00 % | **SDT 91.67 %, 95.65 %**; NIT 66.67 %, 80.00 % | **fixed for the repeats**; the late leg adds one or two emissions of each table |
+[#2829](https://github.com/moq-dev/moq/issues/2829) and [#3948](https://github.com/moq-dev/moq/issues/3948) closed via [#4001](https://github.com/moq-dev/moq/pull/4001) (`66440a6c`), which changes the exporter: the earliest pending frame waits, bounded by `max_age`, until every other track has shown it cannot precede it, and unchanged SI repeats are floored on the media-time grid. Verified against `84b34f54`, two replicates each, raw exporter output ([T12](test-12-dual-path-handoff.md) § _After the media-time interleave_): #2829 fixed, every cross-PID adjacent pair in order where 98.3–98.9 % were; #3948 fixed for the repeats, SDT and NIT on the grid in 67–96 % of emissions against none, the late leg adding one or two of each table.
 
 Residue outside both issues: TDT/TOT off-grid, one or two PCR-only packets per 40 s between legs, and CC per process ([#2779](https://github.com/moq-dev/moq/issues/2779), abandoned).
 
