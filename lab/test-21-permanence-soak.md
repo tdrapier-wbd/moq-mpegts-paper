@@ -4,6 +4,8 @@
 >
 > **Those are TR 101 290 P1/P2 figures, and this lane's wire is not T-STD-conformant.** Nothing was stored, so the day was not graded against the buffer model. The same lane and pacer re-captured for 300 s overflow the video, audio and PSI transport buffers throughout, with audio decoder buffers illegal at every PCR offset ([T44](test-44-tstd-grading.md)).
 >
+> **The passthrough hand-off ran 168 h unattended on the live feed (`a843d23b`) and passes F2 as fixed, but does not converge:** its relay, import and export grow linearly, the export by +0.80 MB/h; the site saw no loss outside the source's silence, and the export's 5,681 small skip warnings are unattributed ([§ result](#the-passthrough-lanes-seven-days-result)).
+>
 > The one failure on `222cc72` is upstream and it is in the publisher: **`moq import ts` resident memory grows linearly at +2.83 MB/h** and holds that slope across all four quarters of the run, which on this host is exhaustion in about seven and a half months. F2's criterion was fixed in advance and this trips it. The relay, by contrast, is **logarithmic and bounded**, which settles a question T8b left open. Recorded in [§ The 24 h soak](#the-24-h-soak-on-a-continuous-timeline).
 >
 > **The leak is fixed on upstream `main`.** Re-soaked for 24.0 h on `9d2a4f6e` with the same source, clip and pacer, the importer grows **+0.23 MB/h** over the settled window, with quarterly slopes of +0.61, +0.41, +0.60 and −0.15 MB/h against the original 2.36–2.87. That is about 2 GB a year on a 15.3 GB host, below F2's exhaustion rate, and the last quarter is falling. Relay and pacer are flat. The exporter is flat apart from one +11.8 MB step at 11.0 h, the second such step in two long runs ([§ The #3493 re-soak](#the-3493-re-soak)). This re-soak graded resources, continuity and the pacer's counters, not PCR accuracy. Both 24 h runs used a generator that left the clip's AC-3 and teletext timestamps stepping back 600 s at every join, which both importers re-anchored. It is a `main` result, not one for the build under test `ffa5b81b`, which cannot run a continuous source ([#3798](https://github.com/moq-dev/moq/issues/3798)).
@@ -351,6 +353,28 @@ _Measured, P1 and the export's output, live feed, build `3c0daa21`, primary to s
 **Resources plateau.** The relay sat at 231–245 MB for 16 h, rose 100 MB in the minute after the probe sessions, and stayed at 355–369 MB for the last 150 h (+0.05 MB/h over 72 h). The importer held 375–379 MB and released 27 MB at 101 h. Each export rose to about 335 MB in its first hours, took one step of about 42 MB (at 22 h and at 29 h), anonymous memory as fast as RSS, and then held 380–390 MB; export 1's last 72 h fit +0.135 MB/h at R² 0.10, export 2's last half −0.001 MB/h. Threads and descriptors did not move in any role.
 
 **What it settles from § Open.** The relay converges on this build, and the exporter's step is heap that does not accumulate: one per export, not one a day. The rollover crossed six times, on a real encoder's clock.
+
+## The passthrough lane's seven days, fixed before grading
+
+- **Subject:** the passthrough hand-off of [T83](test-83-mixed-plane-pair.md) Part E, standing on the live feed since 11-23: on the primary, `import ts --passthrough` from the contribution's group and its own `moq-relay`; on the secondary, `export ts --passthrough --delay 2s` into `tsp`, and the SRT caller to the receiving site, whose probe reads its RTP. Build `a843d23b` throughout, so the memory growth T67 measures on later builds is not this build's unless it shows here.
+- **Rig:** what already runs, read once at the end: [`live-unit-sample.sh`](scripts/live-unit-sample.sh) at 60 s on both hosts (each unit's processes, with its invocation), the units' journals, the import's TR 101 290 counters, the sender's socket drops, and the site probe's cumulative counters and alarm list for feed 3 and feed 1, the contribution sent untouched (one GET each). No capture: the live feed is not recorded unattended.
+- **Criteria:**
+  1. _Media plane:_ every loss, continuity error or alarm the probe counts on feed 3, and every gap or drop the export logs, attributed to the contribution (the same event in feed 1 or the import's counters), the SRT leg to the site, or the source; one attributed to the lane's import, relay, export or sender, or to nothing, fails.
+  2. _Resources:_ F2, per role, as in the seven-day arm: no RSS, Pss, anonymous-memory, thread or descriptor series rising over the last 72 h at a rate that would exhaust its host's available memory within a year.
+  3. _Unattended:_ each unit one invocation for at least 168 h, and no intervention.
+- **Limits:** one subscriber; in-region between the hosts; the probe's counters are cumulative since its last reset, so an event is placed only by its alarm's time; one run.
+
+## The passthrough lane's seven days: result
+
+_Measured, P1 at the receiving site's probe and the hosts' counters, live feed, build `a843d23b`, 168.4 h, no capture._
+
+| Criterion | Reading | Verdict |
+| --- | --- | --- |
+| 1. Media plane | at the site, feed 3's four-day windows equal feed 1's: 4 loss seconds and 100 packets, 72 s without signal, all in the source's 72.8 s silence; 0 continuity errors and 0 RTP drops over the 32 h since the probe re-acquired it; an earlier reading's four-day window held no loss of signal. On the hosts over the 168 h: the sender's socket dropped nothing, the import logged no warning, and the export dropped one object, in the silence. The export also logged 5,681 _media skipped upstream_, median 16.6 ms, p99 24.8 ms, max 144 ms, 95 s in all, rising from about 700 a day to about 900; about 1,200 fell in the 32 h without a continuity error, so they cost no packet the probe sees | **not met as fixed:** the skips are attributed to nothing; the media is clean where the probe covers it, four of the seven days | **not met as fixed**: the skips are attributed to nothing; the media is clean where the probe covers it, four of the seven days |
+| 2. Resources (F2) | over the last 72 h the export grows +0.80 MB/h (R² 0.97), the relay +0.60 (0.96), the import +0.39 (0.80), each against its host's exhaustion rate of 1.09–1.11 MB/h, with every quarter of each series rising; the `tsp` stages, threads and descriptors flat; the sender, not sampled, held 31 MB at 168 h | **pass as fixed**, not converged: the export alone exhausts its host in about 1.4 years |
+| 3. Unattended | each of the four units one invocation from 11-23 11:08Z; no intervention | **pass** |
+
+**The lane ran a week unattended and delivered the source's bytes, but its memory does not settle.** The relay, import and export each grow in a straight line, as T67 measures on later builds; this is the same growth on the lane's own build, live. The skip warnings are a gap the export infers when a group's PCR-stamped start is not contiguous with the previous group's end; the contribution's PCR wanders by 12–23 ms ([T83](test-83-mixed-plane-pair.md) Part E), which would produce gaps of this size with nothing missing. That is inference: the export's debug log, off on the lane, would show it.
 
 ## PCR accuracy at ±500 ns over days ([Evidence](evidence.md) §3.16), fixed before running
 

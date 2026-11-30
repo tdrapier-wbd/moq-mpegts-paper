@@ -158,3 +158,4 @@ The GSO-off and 5 s-retention arms were characterisations with no criterion fixe
 - **What separates the current build from T26's**, now that GSO is excluded. The backend and the build change together in every available build, so only a profile of the relay's send path on the current build can say where the extra half goes.
 - **The origin's CPU on a third host**, which separates the origin's own work from contention with the subscribers.
 - **S4**, on a live-encoder source, with a subscriber host that holds 100 exporters for an hour.
+- **Per-receiver compute of the three fan-out shapes** (P2-z): SRT arms at 120 ms and 1 s latency, with and without a passphrase, and the send path's syscalls per packet recorded (batched or one per packet); the segmented arm over TLS on HTTP/1.1 and, if the server has it, HTTP/3; then a 4 s outage on every tunnel to compare the recovery burst.

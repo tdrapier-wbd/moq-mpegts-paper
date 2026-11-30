@@ -1,6 +1,6 @@
 # Test 33 — Gate 2 preparation: boundary fixtures and the acceptance harness
 
-**State: run. Parts A, B and C complete except one arm; nine of ten pass criteria met, one partially.** The lane carried every boundary condition that could be built — a placed 33-bit PCR wrap, a signalled discontinuity, a PMT version increment and source-clock offsets to 20,000 ppm — with **zero continuity errors on every capture of every arm**, and the acceptance harness has been rehearsed end to end against the software reference with its pass table fixed in a file before the first subject ran.
+**State: run. Parts A, B and C complete; nine of ten pass criteria met, one partially.** The lane carried every boundary condition — a placed 33-bit PCR wrap, a signalled discontinuity, a PMT version increment, source-clock offsets to 20,000 ppm and a video and PCR PID change on real coded video — with **zero continuity errors on every capture of every arm**, and the acceptance harness has been rehearsed end to end against the software reference with its pass table fixed in a file before the first subject ran.
 
 **The rehearsal is now genuinely one command, and making it so found three more untested preconditions.** `t33-acceptance.sh` fixes the measurement set and the pass table, and reads like the entry point, but it was not one: it assumed a relay was already listening, its fingerprint already at `/tmp/t33/fp.txt`, and three fixtures already built under `/tmp/t33/fixtures/`. **Nothing in the repository created any of those** — they were made by hand in the first rehearsal and lived in a `/tmp` that no longer exists, so the harness was unrunnable by anybody, including us. It is now driven by [`t33-gate2.sh`](scripts/t33-gate2.sh), which builds the fixtures from a clip, starts the relay, derives the fingerprint and hands over. See _What the one-command rehearsal found_ below; it passes on `d518b61b`, `9d2a4f6e` and `3c0daa21b`.
 
@@ -54,7 +54,7 @@ Run each fixture **through MoQ round trip + pacer** and grade at P1. Precede eac
 
 3. **Signalled discontinuity.** Campaign carried only the loop wrap's _unsignalled_ splice ([T23](test-23-pcr-discontinuity-classes.md)). `ts-pcr-fixtures.py discontinuity` supplies a flagged splice; the fixture already caught analyser false rejects on legal signalled splices.
 
-4. **Mid-stream PID change, PCR-PID change, PMT version increment.** `ts-pcr-fixtures.py pid-change` moves PCR to a second PID; PMT version increment still to be added to the generator. Exercises importer track model and pacer; exporter has logged "TS track layout changed after PAT/PMT was emitted" mid-run in prior work.
+4. **Mid-stream PID change, PCR-PID change, PMT version increment.** `ts-pcr-fixtures.py pid-change` moves PCR to a second PID; P2-o, below, builds it on real coded video instead. Exercises importer track model and pacer; exporter has logged "TS track layout changed after PAT/PMT was emitted" mid-run in prior work.
 
 A failure in any arm is **our defect** if it fails before MoQ; if it fails only after MoQ, classify upstream versus pacer before the hardware window ([upstream-contributions.md](upstream-contributions.md) for filing latency).
 
@@ -97,7 +97,7 @@ The continuity counter is matched on the plugin's _data_ (`missing N packets`), 
 
 **An exporter figure is not a lane figure, and the gap is three orders of magnitude.** The exporter's PCR sits on an exact 25.00 ms grid — min, mean and max all 25.00 — and **every one of its samples fails the 481 ns TR 101 290 accuracy gate** (790 of 790 on the control arm; 753 of 790 fail even the 1000× looser 500 µs pre-check). The pacer's output passes both on every arm (0 of 927). This restates [T13](test-13-downstream-grooming.md) and [T19](test-19-pcr-grid-verification.md) rather than adding to them, and it is repeated here because a Gate 2 rig that captures at the wrong point would report the lane as grossly non-conformant.
 
-**`pid-change` did not run**, and is the one arm outstanding. The synthetic version cannot reach the pipeline for the reason above, and moving the PCR to a second PID inside real coded video means synthesising a second elementary stream rather than editing an existing one. It is the only Part A condition that needs apparatus that does not exist.
+**`pid-change` did not run here**: the synthetic version cannot reach the pipeline for the reason above. It ran on real coded video as [P2-o](#part-a-item-4-on-real-coded-video-p2-o-fixed-before-running), moving the video PID, which carries the PCR.
 
 ### Part A item 2: the drift criterion could not be graded as written, and was replaced
 
@@ -117,6 +117,28 @@ So the mechanism was measured instead, across a ladder wide enough for a slope t
 **The mis-rating did take effect**, which a separate control establishes rather than assumes: replaying 30,000 packets at `--bitrate 2000000` and `--bitrate 2040000` measured 1,990,685 b/s and 2,032,398 b/s, a ratio of 1.0210 against an imposed 1.02. So the null is a property of the lane, not of the stimulus.
 
 **What this does and does not establish.** It establishes that the pacer's cushion stays bounded and does not walk to its rail, at offsets three orders of magnitude beyond the ISO 13818-1 ±30 ppm limit — which is what criterion 3 asks. It does **not** establish where the surplus goes. The pacer reads its input on demand, so a fast source's excess can accumulate upstream of it — in the pipe, the exporter or the relay — where this instrument cannot see it. **Buffer occupancy at the pacer is therefore not a drift detector**, which matters for §9's monitoring design as much as for this arm, and attributing the surplus needs the upstream buffers instrumented. That is recorded under _Open_.
+
+### Part A item 4 on real coded video (P2-o), fixed before running
+
+The PCR rides the video PID in the contribution, so remapping that PID moves both, and no second elementary stream has to be synthesised. **Fixture:** the contribution capture's first 120 s; from 60 s, [`p2o-fixture.py`](scripts/p2o-fixture.py) raises the PMT a version naming an unused PID for the video and PCR, then moves the video to it at its next PES; every other byte is unchanged. **Control:** the same 120 s, unchanged. **Rig:** [`p2o-pid-change.sh`](scripts/p2o-pid-change.sh), one loopback relay on current `main`, each input fed at its rate into two arms: _passthrough_ (`import ts --passthrough`, `export ts --passthrough --delay 2s`) and _media-aware_ (`import ts`, `export ts --delay 2s`, the pacer `--stream-clock` with 1000 ms as lane 2, at 11 Mb/s against the clip's 9.94). [`p2o-grade.py`](scripts/p2o-grade.py) reads each file's PMTs, continuity, PCRs and PES timestamps.
+
+1. **Valid.** The fixture's video and PCR leave the old PID and appear on the new one within 0.1 s of 60 s, under one PMT version raised by one, and its other PIDs match the control's packet for packet. Each control output has zero continuity errors.
+2. **Passthrough.** The arm's output is the fixture's bytes over the span it covers, the change included.
+3. **Media-aware, continuity and PCR.** Across the change: zero continuity errors on every PID; PCRs only on the PID the output's PMT names, at most 40 ms apart, none stepping by more than 100 ms from its predecessor's time plus the bytes between them at the mux rate unless flagged.
+4. **Media-aware, PTS against PCR.** Each video PES's PTS less the PCR before it stays within the control's range widened by 20 ms either side, before and after the change.
+5. **Media-aware, content.** The video gap at the change is at most one GOP of the source; each audio PID's gap at most the control's largest plus 100 ms. Reported in ms either way.
+
+**Result, on `85af222e2`, one run per input: both lanes carry the change; criterion 1 misses by 26 ms.**
+
+| # | Measured | Verdict |
+| --- | --- | --- |
+| 1 | The video reaches the new PID at 60.126 s, under PMT version 7 after 6, the other PIDs the control's; both inputs 0 continuity errors | **not met as fixed:** the fixture waits for the next PMT and then the next PES, which the 0.1 s window did not allow; nothing graded depends on the second |
+| 2 | 786,435 packets, the fixture's bytes from the first group on, the change included | **pass** |
+| 3 | 0 continuity errors; every PCR on the PID its PMT names; at most 29.7 ms apart, no step | **pass** |
+| 4 | Video PTS less PCR 618–1446 ms before the change, 726–1441 ms after; control 618–1446 ms | **pass** |
+| 5 | Video 640 ms against a 1,200 ms GOP; audio 144 and 288 ms, the control's own | **pass** |
+
+The media-aware lane makes one revision two: 150 ms after the last video on the old PID, PMT version 1 drops the video and moves the PCR to the first audio PID; 475 ms later, version 2 adds the video on its new PID from a random-access frame. The passthrough lane forwards the source's single revision. The first two runs were void, both the rig's: it took the clip at the hand-off's 25 Mb/s rather than its own 9.94 Mb/s, and `tsp -P regulate --pcr-synchronous` holds to the first PCR PID and, once the PCR moved, sent the last 60 s in under a second; [`p2o-feed.py`](scripts/p2o-feed.py) paces by the PCR on any PID.
 
 ## Part B — The acceptance harness, dry-run against the software reference receiver
 
@@ -216,14 +238,13 @@ The capture chain is documented in the script's own header with `<SOURCE_INGEST>
 
 - **Software reference ≠ hardware IRD.** Part B proves the harness; PLL and buffer-model verdicts on hardware may differ — that is what Gate 2 measures.
 - **Part A is P1.** It grades the bytes, PCR accuracy included; arrival and the IRD's lock wait for P2 on hardware after loan ([lab README](README.md) measurement points).
-- **PMT version fixture missing** until generator extended; pid-change alone does not close PSI mid-stream edits.
 - **Part C live encoder** improves fidelity but is not required to complete Parts A and B — the point of this file is that **A and B are not blocked on the loan**.
 
 ## Verdict against the pass criteria
 
 | # | Criterion | Verdict |
 | --- | --- | --- |
-| A1 | 0 continuity errors at paced P1 egress after MoQ round trip, per condition | **met** on five of six conditions; `pid-change` not run |
+| A1 | 0 continuity errors at paced P1 egress after MoQ round trip, per condition | **met** on all six; `pid-change` on real coded video ([P2-o](#part-a-item-4-on-real-coded-video-p2-o-fixed-before-running)) |
 | A2 | Wrap: no backwards PCR step at egress, slot index monotonic across the boundary | **met** — the boundary appears once in each of the three captures, with no continuity error and no interval past the limit |
 | A3 | Drift: occupancy bounded over ≥ 30 min at ±30 ppm without an underrun storm | **met, by a substituted method.** The criterion as written cannot reach its failure mode in 30 min; a ladder to 20,000 ppm found no occupancy signal at all |
 | A4 | Any MoQ-path-only failure bisected before hardware week | **not triggered** — no arm failed at any capture point |
@@ -299,13 +320,13 @@ Written from software measurements before any hardware result, so that the windo
 4. **PCR frequency offset within 30 ppm; drift rate on arrivals over 0.075 Hz/s.** While the clock follows the source it slews at exactly the limit, and its departures sit on a 1 ms timer grid, so the wire phase moves in 1 ms steps. Behind a source 4 ppm fast it settles after about 100 min, peaking 5 ppm past it while it spends the delay the lane gave back after the join ([T45](test-45-live-tstd-remux.md)).
 5. **A publisher outage is input loss at the IRD, not a decoder fault.** The export writes nothing through the silence, so the IRD loses input and freezes or blanks, then resumes at the next keyframe. On `moq-lite-06` the PCR resumes advanced by the silence without `discontinuity_indicator`, which TR 101 290 counts as PCR repetition and discontinuity-indicator errors; on `moq-lite-07` the resume sets the flag and repeats PAT and PMT within two packets ([T13](test-13-downstream-grooming.md) § _Liveness_). An audio unit sent before the silence and decoded after it breaches the T-STD's 1 s residence ([T6](test-6-relay-resilience.md)).
 6. **The TDT and TOT are the source's**, late by the end-to-end latency, about 2.3 s; an analyser that compares them with its own clock reports that offset.
-7. **Not predicted:** SMPTE 2038 and closed captions, since the one recording carrying them did not start (item 2), and an MPTS feed.
+7. **A video PID change reaches the IRD as two PMT revisions on the media-aware lane**, video absent for about 625 ms between them and the PCR moved to the first audio PID; on the passthrough lane as the source's one ([P2-o](#part-a-item-4-on-real-coded-video-p2-o-fixed-before-running)).
+8. **Not predicted:** SMPTE 2038 and closed captions, since the one recording carrying them did not start (item 2), and an MPTS feed.
 
-**Before the window, in order:** read the feed's PMT size (`tstables`); grade the tap with `ts-tstd.py` and TSDuck over an hour; replay the known-good file through the gateway (above); start the gateway hours before anyone reads PCR_FO or PCR_DR, log its clock through the window, and record the analyser's PCR measurement filter; set its per-PID timeouts from the tap's own gaps.
+**Before the window, in order:** read the feed's PMT size (`tstables`); grade the tap with `ts-tstd.py` and TSDuck over an hour; replay the known-good file through the gateway (above); start the gateway hours before anyone reads PCR_FO or PCR_DR, log its clock through the window, and record the analyser's PCR measurement filter; set its per-PID timeouts from the tap's own gaps. During the soak, play P2-o's fixture and control through each lane into the IRDs, paced by `p2o-feed.py`.
 
 ## Open
 
-- **`pid-change` has not run**, and needs a second elementary stream synthesised inside real coded video. It is the only Part A condition still outstanding.
 - **Where a fast source's surplus accumulates is unattributed.** The pacer reads on demand, so its cushion is blind to source-clock drift; the excess is somewhere upstream — pipe, exporter or relay — and nothing here instruments those. This bears on [T21](test-21-permanence-soak.md)'s memory question and on the monitoring design, not only on this arm.
 - **The harness soak is 240 s against a 2 h criterion and a 72 h hardware protocol.** The rig is validated; the duration is not.
 - **The corrected discontinuity gate discounts by count rather than pairing each interval to its own flag.** Sound while signalled events are rare, unsound on a splice-heavy feed.

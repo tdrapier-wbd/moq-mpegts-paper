@@ -455,11 +455,11 @@ A passthrough export whose source falls `--delay` behind its PCR timeline drops 
 
 ### A PMT revision kept stale track names — contributed as [#6208](https://github.com/moq-dev/moq/pull/6208) (import), [#6289](https://github.com/moq-dev/moq/pull/6289) (export) and [#6689](https://github.com/moq-dev/moq/pull/6689) (PAT)
 
-**Report.** Upstream's fidelity audit (quest `ts-reliability/pmt-lifecycle`): a PMT that retypes, re-describes or drops a stream left its track and catalog entry in place, and program descriptors and identity were read once. P0-k's PID-change fixture revises its PMT.
+**Report.** Upstream's fidelity audit (quest `ts-reliability/pmt-lifecycle`): a PMT that retypes, re-describes or drops a stream left its track and catalog entry in place, and program descriptors and identity were read once.
 
 **Contributed.** The import half: a changed or dropped listing ends its track and catalog entry, a changed stream reopens under a new name, `programDescriptors` follows the PMT, an identity change refuses; so do a PID listed twice and 65,536 stream revisions. The export half revises the PMT at the next version, dropping a PID after its tail. The PAT half's import follows a moved PMT and unannounces a dropped program; a restored one is a new epoch.
 
-**State.** All three merged, #6689 finished by the maintainer. A running export follows a moved PMT in upstream's [#7182](https://github.com/moq-dev/moq/pull/7182), open.
+**State.** All three merged. [T33](test-33-gate2-preparation.md)'s P2-o verifies the export half on real coded video. A running export follows a moved PMT since upstream's [#7182](https://github.com/moq-dev/moq/pull/7182), merged.
 
 ---
 
