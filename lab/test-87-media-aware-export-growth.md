@@ -20,7 +20,7 @@ On the hand-off, the media-aware export grows in both runs of [T83](test-83-mixe
 
 ## Procedure
 
-[`t67p-heap.sh`](scripts/t67p-heap.sh) runs arms J and G, and [`t67p-shadow.sh`](scripts/t67p-shadow.sh) arm N, for 12 h, each sampling resident memory every 10 minutes:
+[`t67p-heap.sh`](scripts/t67p-heap.sh) runs arms J and G, and [`t67p-shadow.sh`](scripts/t67p-shadow.sh) arm N, for 12 h, each sampling resident memory every 10 minutes; from 9.6 h, with T67's verification shadows beside them oversubscribing the host, at nice 10, below its live units (EG5 voids an arm that fell behind):
 
 ```bash
 IMPORT='--program 1' EXPORT='--follow 10s --stitch' LAT=2s \
