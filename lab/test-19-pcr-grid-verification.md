@@ -1,6 +1,6 @@
 # T19 — the PCR grid, and reconstructing a CBR wire from a media-aware source
 
-> **State:** complete. Three upstream PCR fixes ([#2967](https://github.com/moq-dev/moq/pull/2967), [#3006](https://github.com/moq-dev/moq/pull/3006), [#3351](https://github.com/moq-dev/moq/pull/3351)) were graded in measurements 1–10; measurement 11 closed the repetition and mux-survival gates on the live wire with pacer fixes at `64595f6`. **Headline wire result (300 s arm):** 0 continuity errors, 0/20,193 PCR intervals above 40 ms (worst 30.1 ms), 10,999,999 b/s CBR — measurement 11 and Conclusion. **Pass criteria 1–3 met; criterion 4 (delivery latency) not met** — median **2,447 ms** on the passing 90 s arm versus T18's **141 ms** gate (Pass criteria). **The criteria are TR 101 290 P1/P2's, and the same configuration fails the T-STD buffer model** — transport-buffer overflow on video, audio and PSI, audio decoder buffers illegal at every PCR offset ([T44](test-44-tstd-grading.md)) — so "conformant" below means P1/P2-conformant. Upstream residue, positional fix, pacer defects, standing lag and instrument self-test: measurements 1–11, Conclusion and Corrections.
+> **State:** complete. Three upstream PCR fixes ([#2967](https://github.com/moq-dev/moq/pull/2967), [#3006](https://github.com/moq-dev/moq/pull/3006), [#3351](https://github.com/moq-dev/moq/pull/3351)) were graded in measurements 1–10; measurement 11 closed the repetition and mux-survival gates on the live wire with pacer fixes at `64595f6`. **Headline wire result (300 s arm):** 0 continuity errors, 0/20,193 PCR intervals above 40 ms (worst 30.1 ms), 10,999,999 b/s CBR — measurement 11 and Conclusion. **Pass criteria 1–3 met; criterion 4 (delivery latency) not met** — median **2,447 ms** on the passing 90 s arm versus T18's **141 ms** gate (Pass criteria). **The criteria are TR 101 290 P1/P2's, and the same configuration fails the T-STD buffer model** — transport-buffer overflow on video, audio and PSI, audio decoder buffers illegal at every PCR offset ([T44](test-44-tstd-grading.md)) — so "conformant" below means P1/P2-conformant. Upstream residue, positional fix, pacer defects, standing lag and instrument self-test: measurements 1–11, Conclusion and Corrections. **Measurement 12 (P2-p), on the live feed's hardware encode through current `main`:** the buffer bound is no longer a multiple of the peak frame; the cap needs the cushion plus tens of milliseconds, and on the stream clock the cushion must cover arrival lateness.
 
 ## Objective
 
@@ -539,6 +539,44 @@ Live wire, fixed pacer, 90 s per arm, `--latency-max 500ms`, 11 Mb/s. **Continui
 **The requirement is content-dependent, and it is the peak coded frame that sets it — not the bitrate.** All three sources run 9.5–9.9 Mb/s of programme in an 11 Mb/s mux, and the bound that conserves 100 % of two of them loses content on the third. What separates them is the largest thing the lane ever hands the pacer at once: 256, 1,826 and 4,562 packets. On the sources measured, a bound of **3.6× the peak coded frame's carriage duration** was sufficient in every case and **2.5× was not** — the high-burst source needs more than 1,750 ms for a 697 ms peak, and clears at 2,500 ms.
 
 That figure is available before deployment rather than by experiment: a coded frame's carriage duration at the mux rate _is_ the encoder's VBV occupancy for that picture. **The media-aware lane moves the encoder's VBV budget downstream into the pacer's buffer**, because the T-STD schedule that used to carry it was in the source's byte spacing and the demuxed representation does not have it.
+
+## Measurement 12 — the bound on a real encode (P2-p)
+
+**Question.** Does the 2.5×–3.6× bound, set on three 9.4 Mb/s sources of which two were synthetic, hold on the live feed's hardware encode at 25 Mb/s, through the media-aware lane as the live lane 2 runs it?
+
+**Source.** The live feed's 300 s capture (1080i25, 25.00 Mb/s of programme): 7,601 coded pictures, p50 366 packets, p95 1,903, **peak 3,037**, peak/mean 4.7×; **the peak frame carries in 183 ms at the source rate** ([`t19-frame-burst.py`](scripts/t19-frame-burst.py)). The bound's rungs are then 2.5× = 457 ms and 3.6× = 658 ms.
+
+**Chain.** Laptop loopback, the rigs' `main` `cd560bde5e`: the capture paced by its own PCR ([`p2o-feed.py`](scripts/p2o-feed.py)), `import ts --program 1`, one relay, `export ts --delay 2s --follow 10s --stitch`, its output kept and fed to `mpegts-pacer` `b1def85` (what lanes 2 and 4 take next) at lane 2's settings: 26 Mb/s, `--stream-clock --sequence-seed 0 --track-clock`. The pacer's cushion and cap are both pinned. Rungs at a 250 ms cushion: caps 366 (2.0×), 457 (2.5×), 549 (3.0×), 658 (3.6×) and 915 ms (5.0×); the **control** is lane 2's own 1,000 ms cushion under an 8,000 ms cap. One 300 s arm each, in sequence ([`t19-real-encode-ladder.sh`](scripts/t19-real-encode-ladder.sh)).
+
+**Graded per arm, against that arm's own export** ([`t19-ladder-grade.py`](scripts/t19-ladder-grade.py)): payload packets per PID and coded pictures, export against wire, lost between the wire's first and last match on each PID; what the pacer trims of the export's join backlog as it goes live (`head`, in the rig's check a single second's late drops, flat after) and what is still buffered when it stops (`tail`) are reported apart; the pacer's `dropped`, `late_drops` and `underruns`; continuity events (`tsp -P continuity`, a detector only); PCR intervals above 40 ms and the worst; PCR accuracy (`pcrverify --absolute --bitrate 26000000`); buffer occupancy each second (peak and p99).
+
+**Pass criteria, fixed before the first arm:**
+
+1. **The rig holds:** the control conserves every payload packet and picture with 0 continuity events; otherwise the ladder is void.
+2. **The bound holds** if the 3.6× rung conserves every payload packet and picture and the 2.5× rung does not. It **moves down** if 2.5× conserves too (the lowest conserving rung is then the figure for this source), and **up** if 3.6× loses content.
+3. **PCR repetition** holds on every rung that conserves: 0 intervals above 40 ms, 0 accuracy failures.
+
+**Added after the first ladder, before its re-run:** an arm whose export logs a stall of its own (a missed deadline, an evicted group, a skip) measures the pacer's tolerance of a source stall, not its burst bound: it is void for criteria 1 and 2 and runs once more. A 1.5× rung (275 ms) is added below the ladder.
+
+**Added after the re-run, before its arms:** the same criteria on the pacer's default (media) clock, which measurement 11's coefficient was set on: the control, then caps at 1.5×, 2.0×, 2.5× and 3.6× under a 250 ms cushion (`CLOCK=media`).
+
+### Results
+
+Payload lost between the wire's first and last match, all PIDs; every arm trimmed the same join backlog as it went live on the stream clock (413 video packets, 410 late drops in one second) and none on the media clock. "Burst" is the largest delivery the pacer saw arrive, in packets (a peak frame is 3,037); "high water" is its buffer's.
+
+| clock | arm | cap | lost | late drops after going live | cap drops | burst | high water | continuity events | PCR > 40 ms | worst | accuracy failures |
+| --- | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
+| stream | control | 8,000 ms | **0** | 0 | 0 | 5,839 | 1,003 ms | 0 | 0/11,995 | 25.0 ms | 0 |
+| stream | 1.5× | 275 ms | 23,583 | 18,939 | 253 | 10,679 | 299 ms | 80 | 22/11,917 | 450.0 ms | 22 |
+| stream | 2.0× | 366 ms | 3,334 | 2,822 | 0 | 6,955 | 287 ms | 12 | 3/11,984 | 200.0 ms | 3 |
+| stream | 2.5×, 3.0×, 3.6×, 5.0× | 457–915 ms | **0** | 0 | 0 | 2,835–3,710 | 287 ms | 0 | 0/11,995 | 25.0 ms | 0 |
+| media | control, 1.5×, 2.0×, 2.5×, 3.6× | 275–8,000 ms | **0** | 0 | 0 | 788–3,306 | 272–275 ms (999 ms, control) | 0 | 0/12,164 | 30.0 ms | 0 |
+
+Every conserving arm carried all 7,565 pictures the export delivered. The stream clock's first ladder lost its control and its 2.0× rung to stalls of the export's own (an evicted group, a 2.4 s and a 0.9 s skip, then a flush of 10,297 and 18,253 packets), and both were re-run under the rule above; the table's stream 2.5×–5.0× row is that first ladder's. The media clock's ~100,000 underruns per arm are the 26 Mb/s carrier's spare slots over 25 Mb/s of programme, the same in its control.
+
+**Criteria 1 and 3 are met, and criterion 2 moves the bound down on both clocks**, but not as a coefficient. The peak frame does not reach the pacer's buffer as a burst: the current export spreads each frame within its delay, and occupancy peaked 25–50 ms above the cushion under every cap. On the media clock every rung conserves, down to 1.5×, whose 275 ms cap the buffer reached to within 1.3 ms; the floor is the cushion plus that margin, not a multiple of the peak frame. On the stream clock (lane 2's setting) the two losing rungs lost to late arrival, not to the cap: at 2.0× the buffer never reached it. Content arriving after its slot is dropped there, so a 250 ms cushion lost content to two of six arrival bursts of 0.4–0.6 s on loopback, and lane 2's 1,000 ms cushion lost none. That cushion is in turn below an export stall of 2.4 s, which cost the void control 107,554 packets.
+
+**What it changes.** Measurement 11's 2.5×–3.6× was a property of the September export, which delivered a frame as one burst. On current `main` the edge's cap needs the cushion plus some tens of milliseconds, and the stream-clocked edge's cushion must cover the arrivals' lateness instead: here up to 0.6 s on one host. **Limits:** one source, loopback on the laptop, one run per arm; what a network path adds to the lateness is unmeasured, and so is whether the stream-clocked arms' larger bursts are the host's or come from how that pacer reads.
 
 ## Conclusion
 
