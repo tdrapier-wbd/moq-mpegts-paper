@@ -323,7 +323,7 @@ Written from software measurements before any hardware result, so that the windo
 7. **A video PID change reaches the IRD as two PMT revisions on the media-aware lane**, video absent for about 625 ms between them and the PCR moved to the first audio PID; on the passthrough lane as the source's one ([P2-o](#part-a-item-4-on-real-coded-video-p2-o-fixed-before-running)).
 8. **Not predicted:** SMPTE 2038 and closed captions, since the one recording carrying them did not start (item 2), and an MPTS feed.
 
-**Before the window, in order:** read the feed's PMT size (`tstables`); grade the tap with `ts-tstd.py` and TSDuck over an hour; replay the known-good file through the gateway (above); start the gateway hours before anyone reads PCR_FO or PCR_DR, log its clock through the window, and record the analyser's PCR measurement filter; set its per-PID timeouts from the tap's own gaps. Only if the site lends an IRD input for it: P2-o's fixture and control through each lane, paced by `p2o-feed.py`, for item 7.
+**Before the window, in order:** read the feed's PMT size (`tstables`); grade the tap with `ts-tstd.py` and TSDuck over an hour; replay the known-good file through the gateway (above); start the gateway hours before anyone reads PCR_FO or PCR_DR, log its clock through the window, and record the analyser's PCR measurement filter; set its per-PID timeouts from the tap's own gaps. In the window, P2-o's fixture and control into one IRD input through each lane, paced by `p2o-feed.py`, for item 7.
 
 ## Open
 
