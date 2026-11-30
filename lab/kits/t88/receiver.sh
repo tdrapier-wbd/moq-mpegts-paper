@@ -67,7 +67,7 @@ check() {
 	*) fail "MODE must be media-aware or passthrough, not $MODE" ;;
 	esac
 	bytes=$(MOQ_CONNECT="$RELAY_URL${sep}jwt=$TOKEN" timeout 20 "$PKG/bin/moq" \
-		--connect-tls-fingerprint "$RELAY_FINGERPRINT" --broadcast "$BROADCAST" export ts --delay 2s \
+		--connect-version "${PROTOCOL:-moq-lite-07-wip}" --connect-tls-fingerprint "$RELAY_FINGERPRINT" --broadcast "$BROADCAST" export ts --delay 2s \
 		${mode[@]+"${mode[@]}"} 2>"$err" | head -c 1880000 | wc -c)
 	if [ "$bytes" -lt 1880000 ]; then
 		local why="the relay did not answer within 20 s (network or firewall: outbound UDP to its port)"
@@ -144,8 +144,9 @@ status() {
 	echo "$NAME ${v:-not installed}"
 	systemctl show "$NAME" -p ActiveState -p SubState -p NRestarts -p ActiveEnterTimestamp 2>/dev/null |
 		sed 's/^/  /'
-	local s
-	s=$(journalctl -u "$NAME" -o cat -n 2000 2>/dev/null | grep 'mpegts-pacer: sample' | tail -1)
+	local s since
+	since=$(stat -c %Y "$UNIT" 2>/dev/null || echo 0)
+	s=$(journalctl -u "$NAME" --since "@$since" -o cat -n 2000 2>/dev/null | { grep 'mpegts-pacer: sample' || true; } | tail -1)
 	if [ -n "$s" ]; then
 		echo "  pacer, latest sample:"
 		tr ' ' '\n' <<<"$s" | grep -E '^(state|out|late_drops|underruns|stalls|muted|rejoins|media_rate_bps)=' |
@@ -153,9 +154,10 @@ status() {
 	else
 		echo "  pacer: no sample yet (one every 10 s once media flows)"
 	fi
-	echo "  last warnings:"
-	journalctl -u "$NAME" -o cat -n 2000 2>/dev/null | sed -E 's/\x1b\[[0-9;]*m//g' |
-		grep -E 'WARN|ERROR|FAIL|STALL' | grep -v 'moq_sock::bind' | tail -3 | cut -c1-200 | sed 's/^/    /'
+	echo "  last warnings since installed:"
+	journalctl -u "$NAME" --since "@$since" -o cat -n 2000 2>/dev/null | sed -E 's/\x1b\[[0-9;]*m//g' |
+		{ grep -E 'WARN|ERROR|FAIL|STALL' || true; } | { grep -v 'moq_sock::bind' || true; } |
+		tail -3 | cut -c1-200 | sed 's/^/    /'
 }
 
 upgrade() {

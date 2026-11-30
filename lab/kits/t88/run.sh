@@ -9,7 +9,7 @@ LIB=$(cd "$(dirname "$0")" && pwd)
 
 : "${RELAY_URL:?}" "${RELAY_FINGERPRINT:?}" "${BROADCAST:?}" "${OUTPUT:?}" "${TOKEN:?}"
 RATE=${RATE:-26000000} DELAY=${DELAY:-2s} LATENCY_MS=${LATENCY_MS:-1000} FOLLOW=${FOLLOW:-10s}
-MODE=${MODE:-media-aware} SSRC=${SSRC:-538968071}
+MODE=${MODE:-media-aware} SSRC=${SSRC:-538968071} PROTOCOL=${PROTOCOL:-moq-lite-07-wip}
 RELAY_FINGERPRINT=$(tr -d ':' <<<"$RELAY_FINGERPRINT" | tr 'A-F' 'a-f')
 # The token rides the URL in the environment, out of the process list.
 sep='?'
@@ -29,7 +29,7 @@ passthrough) export_args=(--passthrough) ;;
 	;;
 esac
 
-"$LIB/moq" --connect-tls-fingerprint "$RELAY_FINGERPRINT" \
+"$LIB/moq" --connect-version "$PROTOCOL" --connect-tls-fingerprint "$RELAY_FINGERPRINT" \
 	--broadcast "$BROADCAST" export ts --delay "$DELAY" "${export_args[@]}" |
 	"$LIB/mpegts-pacer" "$OUTPUT" "$RATE" --rtp --ssrc "$SSRC" --stream-clock --sequence-seed 0 \
 		--stall-ms 1000 --on-stall fail --latency-ms "$LATENCY_MS" --max-latency-ms 8000 \

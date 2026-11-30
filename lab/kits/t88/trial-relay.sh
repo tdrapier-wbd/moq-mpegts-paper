@@ -13,6 +13,8 @@
 
 set -euo pipefail
 ETC=/etc/moq-trial UNITS=/etc/systemd/system USR=ubuntu ROOT=t88 AUTH_PORT=4441
+# moq-lite-06 has no SUBSCRIBE_SKIP or GROUP_END, so its exports log false skips (moq#10014).
+PROTOCOL=moq-lite-07-wip
 GROUP=239.255.0.1:5000
 NAMES=(moq-trial-pub-ma moq-trial-pub-pt moq-trial-relay moq-trial-auth)
 
@@ -63,11 +65,11 @@ install_trial() {
 	unit moq-trial-auth "Token check for the T88 trial relay (loopback only)" "" \
 		"$bin/moq auth serve --listen 127.0.0.1:$AUTH_PORT --key-dir $ETC/pub"
 	unit moq-trial-relay "T88 trial relay, certificate in $ETC" moq-trial-auth.service \
-		"$bin/moq-relay --listen $addr:$port --listen-tls-cert $ETC/cert.pem --listen-tls-key $ETC/key.pem --auth-url http://127.0.0.1:$AUTH_PORT --quic-congestion-control bbr --quic-gso=false --log-level warn"
+		"$bin/moq-relay --listen $addr:$port --listen-tls-cert $ETC/cert.pem --listen-tls-key $ETC/key.pem --auth-url http://127.0.0.1:$AUTH_PORT --listen-version $PROTOCOL --quic-congestion-control bbr --quic-gso=false --log-level warn"
 	unit moq-trial-pub-ma "T88 trial import, media-aware (ma)" moq-trial-relay.service \
-		"/bin/bash -o pipefail -c 'tsp -I ip $GROUP --local-address 127.0.0.1 --buffer-size 16777216 -O file - | $bin/moq --connect-tls-fingerprint $fp --broadcast ma import ts --program 1'"
+		"/bin/bash -o pipefail -c 'tsp -I ip $GROUP --local-address 127.0.0.1 --buffer-size 16777216 -O file - | $bin/moq --connect-version $PROTOCOL --connect-tls-fingerprint $fp --broadcast ma import ts --program 1'"
 	unit moq-trial-pub-pt "T88 trial import, passthrough (pt)" moq-trial-relay.service \
-		"/bin/bash -o pipefail -c 'tsp -I ip $GROUP --local-address 127.0.0.1 --buffer-size 16777216 -O file - | $bin/moq --connect-tls-fingerprint $fp --broadcast pt import ts --passthrough'"
+		"/bin/bash -o pipefail -c 'tsp -I ip $GROUP --local-address 127.0.0.1 --buffer-size 16777216 -O file - | $bin/moq --connect-version $PROTOCOL --connect-tls-fingerprint $fp --broadcast pt import ts --passthrough'"
 	systemctl daemon-reload
 	for n in moq-trial-auth moq-trial-relay moq-trial-pub-ma moq-trial-pub-pt; do
 		systemctl reset-failed "$n" 2>/dev/null || true

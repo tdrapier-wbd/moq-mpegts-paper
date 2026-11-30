@@ -39,7 +39,7 @@ The service should be live on your equipment within about 15 s. Once installed, 
 sudo moq-receiver status
 ```
 
-Healthy reads `ActiveState=active`, a pacer sample with `state=Live` and `media_rate_bps` near the service's rate. `late_drops`, `underruns`, `stalls` and `muted` count since the service last started; `NRestarts` counts its restarts. If the sender's relay is restarted or the network drops for a moment, the service recovers by itself within about 30 s, and `NRestarts` may go up by one. The journal's warnings about UDP buffer sizes, and on `MODE=passthrough` the occasional `media skipped upstream` of a few milliseconds, are harmless: nothing is lost, and `status` leaves the buffer warnings out.
+Healthy reads `ActiveState=active`, a pacer sample with `state=Live` and `media_rate_bps` near the service's rate. `late_drops`, `underruns`, `stalls` and `muted` count since the service last started; `NRestarts` counts its restarts. If the sender's relay is restarted or the network drops for a moment, the service recovers by itself within about 30 s, and `NRestarts` may go up by one. The journal's warnings about UDP buffer sizes are harmless at this rate, and `status` leaves them out.
 
 ## Upgrade and remove
 
