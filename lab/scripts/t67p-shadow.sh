@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# T67 — a passthrough lane in shadow on the live feed, through the encoder's own switches.
+# T67 — a passthrough lane in shadow on the live feed, through the encoder's own switches; T87's
+# media-aware shadows with IMPORT and EXPORT set.
 #
 # usage: t67p-shadow.sh <bin dir with moq and moq-relay> <out dir> [hours]
 #
-# Its own relay on loopback, a passthrough import of the feed's loopback multicast group (§7a), and a
-# passthrough export, each restarted if it exits and each exit logged (supervisor-*.txt). A tap on
+# Its own relay on loopback, an import of the feed's loopback multicast group (§7a), and an
+# export, each restarted if it exits and each exit logged (supervisor-*.txt). A tap on
 # each side (t67p-tap.py) records counters, not media: in.csv before the import, out.csv after the
 # export. rss.txt samples the processes' resident memory every 10 minutes. Touches no standing unit:
 # it only joins the group.
 #
 # env: PORT (4823, UDP), MCAST (239.255.0.1:5000), LAT (1s), MOQ_CONNECT_VERSION and
-#      MOQ_LISTEN_VERSION (moq-lite-07-wip).
+#      MOQ_LISTEN_VERSION (moq-lite-07-wip), IMPORT and EXPORT (each `--passthrough`; the import's
+#      and export's mode flags, empty for none).
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 BIN=${1:?bin dir with moq and moq-relay}
@@ -19,6 +21,8 @@ HOURS=${3:-72}
 PORT=${PORT:-4823}
 MCAST=${MCAST:-239.255.0.1:5000}
 LAT=${LAT:-1s}
+IMPORT=${IMPORT---passthrough}
+EXPORT=${EXPORT---passthrough}
 export MOQ_CONNECT_VERSION=${MOQ_CONNECT_VERSION:-moq-lite-07-wip}
 export MOQ_LISTEN_VERSION=${MOQ_LISTEN_VERSION:-moq-lite-07-wip}
 BCAST="t67.shadow.$$.hang"
@@ -31,7 +35,7 @@ mkdir -p "$OUT"
 now() { date +%s.%N | cut -c1-14; }
 {
 	moq_record_build "$BIN/moq" "$BIN/moq-relay"
-	echo "hours=$HOURS mcast=$MCAST lat=$LAT version=$MOQ_CONNECT_VERSION host=$(hostname)"
+	echo "hours=$HOURS mcast=$MCAST lat=$LAT import=$IMPORT export=$EXPORT version=$MOQ_CONNECT_VERSION host=$(hostname)"
 	echo "started=$(now)"
 } >"$OUT/meta.txt"
 
@@ -65,10 +69,10 @@ supervise() { # $1 side; the rest, the command run through bash
 printf -v DIAL '%q ' "${C[@]}"
 supervise import "tsp -I ip $MCAST --local-address 127.0.0.1 -O file - 2>>$OUT/tsp.log |
 	python3 $HERE/t67p-tap.py $OUT/in.csv --tee |
-	$BIN/moq $DIAL import ts --passthrough 2>>$OUT/import.log" &
+	$BIN/moq $DIAL import ts $IMPORT 2>>$OUT/import.log" &
 PIDS+=($!)
 sleep 3
-supervise export "$BIN/moq $DIAL export ts ${MOQ_LAT[*]} $LAT --passthrough 2>>$OUT/export.log |
+supervise export "$BIN/moq $DIAL export ts ${MOQ_LAT[*]} $LAT $EXPORT 2>>$OUT/export.log |
 	python3 $HERE/t67p-tap.py $OUT/out.csv" &
 PIDS+=($!)
 
