@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Is planned-experiments.md's quest table still true of upstream?
+# Is STATUS.md's quest table still true of upstream?
 #
 # Resolves every quest the section "Upstream quests worth building" names against `quest/` on
 # upstream `main`, and reports per quest: its file (or the commit that deleted it), its size tag
@@ -34,7 +34,7 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
-PLAN="$(cd "$(dirname "$0")/.." && pwd)/planned-experiments.md"
+PLAN="$(cd "$(dirname "$0")/../.." && pwd)/STATUS.md"
 git -C "$DIR" fetch -q origin main
 MAIN=$(git -C "$DIR" rev-parse --short=9 origin/main)
 TREE=$(git -C "$DIR" ls-tree -r --name-only origin/main quest/)
@@ -53,8 +53,9 @@ for name in $NAMES; do
 		printf '%-6s %s: %s\n' GONE "$name" "${gone:-never on main}"
 		continue
 	fi
-	have=$(git -C "$DIR" show "origin/main:${path}" | head -1 | grep -o '^# \[[SML]\]' | tr -d '# ' || true)
-	table=$(grep -o "\`${name}\` \[[SML]\]" <<<"$SECTION" | grep -o '\[[SML]\]' | head -1 || true)
+	have=$(git -C "$DIR" show "origin/main:${path}" | head -1 | grep -oE '^# \[(XS|S|M|L|XL)\]' | tr -d '# ' || true)
+	table=$(grep -oE "^\| \`${name}\` \| (XS|S|M|L|XL) \|" <<<"$SECTION" | grep -oE '(XS|S|M|L|XL) \|$' | tr -d ' |' || true)
+	[[ -n "$table" ]] && table="[${table}]"
 	flags=""
 	[[ -n "$table" && "$table" != "$have" ]] && flags+=" size ${table}->${have}"
 	taken=$(awk -F'\t' -v n="$name" 'index($2, n) || index($3, n) {print "#" $1 " (" $2 ")"}' <<<"$PRS" | tr '\n' ' ')
