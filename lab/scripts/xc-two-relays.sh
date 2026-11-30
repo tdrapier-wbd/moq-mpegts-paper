@@ -7,16 +7,19 @@
 # if the export's output stops growing between 3 and 8 s after the kill. A run `survives`
 # when the export reaches the clip's end and its output is the clip, byte-identical and whole;
 # `hole` when it reaches the end with packets missing; `ends` otherwise; `void` with no output
-# before the kill.
+# before the kill. The clip must outlast KILL_AT by the QUIC idle timeout and more (10 s by
+# default), or a move after the timeout cannot show; route attribution assumes the timeout exceeds
+# 8 s, so under a shorter MOQ_QUIC_IDLE_TIMEOUT read the gap from the output instead.
 #
-# Usage: xc-two-relays.sh OUT    env: MOQ (bin dir), CLIP, PACKETS (133000), KILL_AT (10), DELAY (2s),
-#                                      VICTIMS (A B A B), EXPORT_ARGS (e.g. "--follow 10s --stitch")
+# Usage: xc-two-relays.sh OUT    env: MOQ (bin dir), CLIP, PACKETS (400000, 60 s), KILL_AT (10), DELAY (2s),
+#                                      VICTIMS (A B A B), EXPORT_ARGS (e.g. "--follow 10s --stitch");
+#                                      MOQ_CONNECT_VERSION and MOQ_LISTEN_VERSION, read by all four
 
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${1:?OUT}
 MOQ=${MOQ:-$HOME/bin-ed3a2697-thin} CLIP=${CLIP:-$HOME/contrib-10m.ts}
-PACKETS=${PACKETS:-133000} KILL_AT=${KILL_AT:-10} DELAY=${DELAY:-2s}
+PACKETS=${PACKETS:-400000} KILL_AT=${KILL_AT:-10} DELAY=${DELAY:-2s}
 M=$MOQ/moq R=$MOQ/moq-relay
 # shellcheck source=moq-cli-flags.sh
 . "$HERE/moq-cli-flags.sh"
@@ -24,7 +27,7 @@ moq_cli_detect "$M" "$R"
 mkdir -p "$OUT" && cd "$OUT" || exit 1
 head -c $((188 * PACKETS)) "$CLIP" >clip.ts
 INSECURE=("${MOQ_DIAL[@]:0:${#MOQ_DIAL[@]}-1}")
-echo "build=$(head -1 "$MOQ.sha" 2>/dev/null || echo unknown) packets=$PACKETS kill_at=$KILL_AT delay=$DELAY export_args=${EXPORT_ARGS:-}" | tee meta.txt
+echo "build=$(head -1 "$MOQ.sha" 2>/dev/null || echo unknown) packets=$PACKETS kill_at=$KILL_AT delay=$DELAY version=${MOQ_CONNECT_VERSION:-default} export_args=${EXPORT_ARGS:-}" | tee meta.txt
 
 n=0
 for victim in ${VICTIMS:-A B A B}; do
