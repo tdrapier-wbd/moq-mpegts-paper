@@ -302,7 +302,7 @@ The first three filings, each saying a design does not generalise, were **accept
 
 ### The revalidation window — closed, and folded into a rethink of the whole auth line
 
-[#3605](https://github.com/moq-dev/moq/issues/3605) reported that `max-age=0` and an omitted `Cache-Control` silently disable revalidation permanently, and that the 2× revocation window is undocumented outside the source. Closed as completed and absorbed into [#3682](https://github.com/moq-dev/moq/pull/3682), which makes `moq auth serve` the reference auth server: the behaviour was accepted as wrong, and the remedy replaces the surface rather than patching it. Whether that closes the hazard is P1-ax's question; T37 measured the relay before its redesign.
+[#3605](https://github.com/moq-dev/moq/issues/3605) reported that `max-age=0` and an omitted `Cache-Control` silently disable revalidation permanently, and that the 2× revocation window is undocumented outside the source. Closed as completed and absorbed into [#3682](https://github.com/moq-dev/moq/pull/3682), which replaces the surface with `moq auth serve`. On the redesigned relay ([T37](test-37-entitlement-revocation.md) Part B) a cadence it cannot honour is refused at admission; a grant with no cadence is not re-checked until a push or its expiry.
 
 ### Token interoperability — [#6566](https://github.com/moq-dev/moq/issues/6566) and [#6567](https://github.com/moq-dev/moq/issues/6567) fixed, [moqx#786](https://github.com/openmoq/moqx/issues/786#issuecomment-6370364516) open, [moqxr#83](https://github.com/openmoq/moqxr/issues/83) fixed
 

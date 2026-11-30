@@ -79,7 +79,7 @@ Before=moq-relay.service
 
 [Service]
 User=$USR
-ExecStart=$BIN/moq auth serve --listen 127.0.0.1:$port --key-dir $ETC/pub
+ExecStart=$BIN/moq auth serve --listen 127.0.0.1:$port --key-dir $ETC/pub --revalidate 60s --expires 3650d
 Restart=always
 RestartSec=2
 LogRateLimitIntervalSec=30s
