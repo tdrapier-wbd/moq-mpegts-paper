@@ -136,7 +136,7 @@ Export waited for every SI entry, so a track that never resolved left the progra
 
 **Verified** before and after the merge on the 72 s excerpt of `contrib-10m.ts`: a clean feed logs nothing; twenty aligned 7-packet drops read 28 continuity errors, exactly TSDuck's count; one TEI packet reads one transport error; twenty unaligned cuts read 20 sync losses and 40 sync-byte errors. Through `srt-live-transmit`, sync losses climb from the first second: its zero-padding of short reads, which the counter now shows directly.
 
-**State:** merged, with the maintainer's fix for a `PTS_error` that grew on a PID a PMT revision dropped; our two offered follow-ups on its per-PID state (at most about 1.5 MB per importer) have had no answer. **Open:** an unsignalled forward PCR jump under 1 s stretches the program clock and counts as late tables; the counters stop at ingest. The SRT link's own health (RTT, loss, retransmits, too-late drops) is requested as [#9776](https://github.com/moq-dev/moq/issues/9776), citing [openmoq/moq2ts#56](https://github.com/openmoq/moq2ts/pull/56).
+**State:** merged, with the maintainer's fix for a `PTS_error` that grew on a PID a PMT revision dropped; our two offered follow-ups on its per-PID state (at most about 1.5 MB per importer) have had no answer. **Open:** an unsignalled forward PCR jump under 1 s stretches the program clock and counts as late tables; the counters stop at ingest. The SRT link's own health (RTT, loss, retransmits, too-late drops) is planned on [#9776](https://github.com/moq-dev/moq/issues/9776) as quests `m3/srt-fork`, then `m3/srt-link-health`.
 
 ---
 
@@ -224,7 +224,7 @@ A quest-only PR replacing `plan-ts-alignment`: a shared `--epoch` (refusals buil
 
 ### A clustered export loses its route with its relay — reported as [#9786](https://github.com/moq-dev/moq/issues/9786)
 
-An import and an export each clustered to two loopback relays ([`xc-two-relays.sh`](scripts/xc-two-relays.sh), `ed3a2697c4`): killing the relay on the export's route ends the export after the idle timeout (`Error: moq: no error`) unless `--follow` moves it to the other relay. The silence is route health's planned work. **State:** open.
+An import and an export each clustered to two loopback relays ([`xc-two-relays.sh`](scripts/xc-two-relays.sh), `ed3a2697c4`): killing the relay on the export's route ends the export after the idle timeout (`Error: moq: no error`) unless `--follow` moves it to the other relay. **State:** open: the maintainer expects `moq-lite-07` to move the export, and asks for that re-run; the exit message is quest `m3/route-loss-cause`.
 
 ---
 
@@ -401,7 +401,7 @@ Residue outside both issues: TDT/TOT off-grid, one or two PCR-only packets per 4
 
 ### The liveness exit, implemented — contributed as [#4504](https://github.com/moq-dev/moq/pull/4504), merged and verified on `main`
 
-**Report.** [#3926](https://github.com/moq-dev/moq/issues/3926) asked whether `export ts`'s exit on a dead publisher was intended, and for a clean exit on "publisher gone" distinct from an error. **Contributed:** `export ts --linger <duration>`: any end of the broadcast waits for its path to return; the resume keeps the PIDs, flags the PCR discontinuity and re-sends PAT and PMT; the exit code is 0 for a clean end and 1 for a drop. **Verified** on `main`: it carries the exporter across a clean end, a `SIGKILL` and a relay restart, which closed #3926 ([T13](test-13-downstream-grooming.md) § _Liveness_).
+**Report.** [#3926](https://github.com/moq-dev/moq/issues/3926) asked for a clean `export ts` exit on "publisher gone", distinct from an error. **Contributed:** `export ts --linger <duration>`: any end of the broadcast waits for its path to return; the resume keeps the PIDs, flags the PCR discontinuity and re-sends PAT and PMT; the exit code is 0 for a clean end and 1 for a drop. **Verified** on `main`: it carries the exporter across a clean end, a `SIGKILL` and a relay restart, which closed #3926 ([T13](test-13-downstream-grooming.md) § _Liveness_).
 
 **Follow-ups:**
 
@@ -447,7 +447,7 @@ Residue outside both issues: TDT/TOT off-grid, one or two PCR-only packets per 4
 
 ### A source behind its own timeline — reported as [#9787](https://github.com/moq-dev/moq/issues/9787)
 
-A passthrough export whose source falls `--delay` behind its PCR timeline drops every later object without exiting; a young one fails on a 1 s lag ([`xc-input-pause.sh`](scripts/xc-input-pause.sh), loopback, `ed3a2697c4`). **State:** open.
+A passthrough export whose source falls `--delay` behind its PCR timeline drops every later object without exiting; a young one fails on a 1 s lag ([`xc-input-pause.sh`](scripts/xc-input-pause.sh), loopback, `ed3a2697c4`). **State:** open, confirmed; quest `m3/jitter-lag-step`.
 
 ### Keyframe parameter sets ahead of the AUD — reported as [#5951](https://github.com/moq-dev/moq/issues/5951)
 
