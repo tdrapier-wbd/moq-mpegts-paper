@@ -1,6 +1,6 @@
 # Test 67 — The import's own restart at an unflagged encoder switch
 
-**State: run, three times per stimulus and a control, on two builds.** At an unflagged encoder switch, back or forward, the import republishes itself and neither export ends. Past the catalog fix a switch costs 160 ms of programme on T64's stimulus, the truncated picture and the wait for a random-access one; on T34's capture it still costs 1,600 ms, because the import announces the new instance 1.2 s late, its catalog waiting on every track, and the stitched export starts at its second group (traced). Behind a supervisor it cost 2,400–2,800 ms. The passthrough lane, which ended at a step back, carries both directions with every byte on #9069's branch (loopback). On `main`, which has merged it, its 72 h shadow on the live feed met three of the encoder's own switches, one back and two forward, and carried each with no stall, no loss and nothing ended; the relay and the export outgrew the memory criterion, at no switch. Rig: [T41](test-41-import-reanchor-coverage.md)'s [`t41-rewind-supervisor.sh`](scripts/t41-rewind-supervisor.sh), graded by [`t41-rewind-grade.py`](scripts/t41-rewind-grade.py); stimuli from [T34](test-34-real-encoder-severity.md) and [T64](test-64-synthetic-encoder-switch.md).
+**State: run, three times per stimulus and a control, on two builds.** At an unflagged encoder switch, back or forward, the import republishes itself and neither export ends. Past the catalog fix a switch costs 160 ms of programme on T64's stimulus, the truncated picture and the wait for a random-access one; on T34's capture it still costs 1,600 ms, because the import announces the new instance 1.2 s late, its catalog waiting on every track, and the stitched export starts at its second group (traced). Behind a supervisor it cost 2,400–2,800 ms. The passthrough lane, which ended at a step back, carries both directions with every byte on #9069's branch (loopback). On `main`, which has merged it, its 72 h shadow on the live feed met three of the encoder's own switches, one back and two forward, and carried each with no stall, no loss and nothing ended; the relay and the export outgrew the memory criterion, at no switch. Upstream's fix for the relay's share of that growth is under verification on the same rig. Rig: [T41](test-41-import-reanchor-coverage.md)'s [`t41-rewind-supervisor.sh`](scripts/t41-rewind-supervisor.sh), graded by [`t41-rewind-grade.py`](scripts/t41-rewind-grade.py); stimuli from [T34](test-34-real-encoder-severity.md) and [T64](test-64-synthetic-encoder-switch.md).
 
 ## Objective
 
@@ -173,6 +173,24 @@ _Results, 23.8 h: every criterion holds for the relay; the export's growth lies 
 - **HP2 holds:** arm J's relay grew 19 % of arm G's (21 against 113 MB), and its export 32 %. The default allocator accounts for most of the resident growth.
 - **HP3 holds for the relay** (its sampled heap grew 120 % of its resident growth) **and fails for the export** (its heap shrank as it grew). Of the relay's 25 MB, 17 MB is one map, `moq_net::model::record::Record`'s ranges of `Report`, filled from the publisher's forward-drop path (`TrackRun::poll_forward_drop`, the track's `DropCursor`): 0.6 MB after the first hour, rising by 0.75 MB every hour to 17.8 MB, never freed. The frame cache (`FrameStorage`) held 100–120 MB throughout without a trend.
 - **HP4 holds:** after the first hour, each arm's difference between its cumulative input and output counts moved over a range of 753 packets (G) and 715 (J). Arm J's export ran a constant 0.84 s further behind, without drifting. Neither arm restarted a process; neither tap recorded a PCR step or a continuity error.
+
+_The fix verified, criteria fixed before running._ Upstream merged a fix for the relay's report map as `main` `181116521b` (#9579, coalescing each reader's records per group). Six shadows join the group on the primary, each with its own relay, for 72 h, arm M for 24 h; [`t67p-heap.sh`](scripts/t67p-heap.sh) runs FJ and FG, [`t67p-shadow.sh`](scripts/t67p-shadow.sh) the rest. The parent arms run its parent, `d8c2d4e8`, at the same hours, so the feed is the same on both sides.
+
+| Arm | Build | Version | Chain |
+| --- | --- | --- | --- |
+| FG | `181116521b`, default | `moq-lite-07-wip` | the shadow's: passthrough, `--delay 1s` |
+| FJ | `181116521b`, `jemalloc` with thin LTO, profiled hourly as arm J | `moq-lite-07-wip` | as FG |
+| PG | `d8c2d4e8`, default | `moq-lite-07-wip` | as FG |
+| F6 | `181116521b`, default | `moq-lite-06` | lane 3's: passthrough, `--delay 2s` |
+| P6 | `d8c2d4e8`, default | `moq-lite-06` | as F6 |
+| M | `181116521b`, default | `moq-lite-07-wip` | [T87](test-87-media-aware-export-growth.md)'s arm G: `--program 1`, `--follow 10s --stitch`, `--delay 2s` |
+
+- **V1, validity.** PG's relay grows by at least 15 % from the first hour to 24 h (HP1's threshold); otherwise V2 is inconclusive.
+- **V2, the fix on lite-07.** From the first hour to 24 h, FG's relay and export each grow by less than half of PG's; at 72 h each FG process is within 1.5× of its first-hour value (SH4).
+- **V3, the held map.** Between FJ's first and last profiles no stack through `moq_net::model::record` grows by more than 1 MB (17 MB in 24 h before the fix); the stacks that grew most are reported.
+- **V4, lane 3's shape on lite-06.** Each process's least-squares slope from 6 h to 72 h: if P6's relay, import or export grows at least 0.3 MB an hour, F6's same process grows less than half as fast. If none of P6's does, the arm cannot see the defect and lane 3's slope (+0.80, +0.60 and +0.39 MB an hour, [T21](test-21-permanence-soak.md)) is not attributed to it. Lane 3's own slopes over the same hours are reported beside them.
+- **V5, the media-aware export on the fix.** M's export grows at least 15 MB an hour from the first hour to 12 h (T87's EG1 threshold): its growth then survives the fix.
+- **V6, nothing ends or falls behind.** An arm whose supervisor records an exit is split as T87 splits it, and one whose difference between cumulative input and output counts moves by more than twice PG's range after the first hour is void (HP4).
 
 ## Conclusions
 
