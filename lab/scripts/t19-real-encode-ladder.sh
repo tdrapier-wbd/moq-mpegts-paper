@@ -7,30 +7,35 @@
 #
 # Usage: t19-real-encode-ladder.sh OUT
 #   env: MOQ (bin dir), PACER, CLIP, RATE (26000000), CLOCK (stream, as lane 2; or media),
-#        ARMS ("name:cushion_ms:cap_ms ..."; default the control then the ladder)
+#        ARMS ("name:cushion_ms:cap_ms[:clock] ..."; default the control then the ladder),
+#        RECORD (1: ts-tap-recorder.py between the tee and the pacer)
 
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${1:?OUT}
 MOQ=${MOQ:-$HOME/bin-cd560bde-thin} PACER=${PACER:-$HOME/bin-pacer-b1def85/mpegts-pacer}
-CLIP=${CLIP:-$HOME/live300.ts} RATE=${RATE:-26000000} CLOCK=${CLOCK:-stream}
+CLIP=${CLIP:-$HOME/live300.ts} RATE=${RATE:-26000000} CLOCK=${CLOCK:-stream} RECORD=${RECORD:-0}
 ARMS=${ARMS:-"control:1000:8000 r2.0:250:366 r2.5:250:457 r3.0:250:549 r3.6:250:658 r5.0:250:915"}
 M=$MOQ/moq R=$MOQ/moq-relay
-case $CLOCK in
-stream) clock=(--stream-clock --sequence-seed 0 --track-clock) ;;
-media) clock=() ;;
-*) echo "CLOCK must be stream or media" >&2; exit 2 ;;
-esac
+clock_args() {
+	case $1 in
+	stream) clock=(--stream-clock --sequence-seed 0 --track-clock) ;;
+	media) clock=() ;;
+	*) echo "clock must be stream or media, not $1" >&2; exit 2 ;;
+	esac
+}
+clock_args "$CLOCK"
 export MOQ_CONNECT_VERSION=moq-lite-07-wip MOQ_LISTEN_VERSION=moq-lite-07-wip
 # shellcheck source=moq-cli-flags.sh
 . "$HERE/moq-cli-flags.sh"
 moq_cli_detect "$M" "$R"
 mkdir -p "$OUT" || exit 1
 echo "moq=$(head -1 "$MOQ.sha" 2>/dev/null) pacer=$(head -1 "$(dirname "$PACER").sha" 2>/dev/null)" \
-	"clip=$(basename "$CLIP") rate=$RATE clock=$CLOCK arms=$ARMS" | tee "$OUT/meta.txt"
+	"clip=$(basename "$CLIP") rate=$RATE clock=$CLOCK record=$RECORD arms=$ARMS" | tee "$OUT/meta.txt"
 
 for spec in $ARMS; do
-	IFS=: read -r name cushion cap <<<"$spec"
+	IFS=: read -r name cushion cap arm_clock <<<"$spec"
+	clock_args "${arm_clock:-$CLOCK}"
 	D=$OUT/$name
 	rm -rf "$D" && mkdir -p "$D"
 	P=$((20000 + RANDOM % 20000))
@@ -44,12 +49,13 @@ for spec in $ARMS; do
 		>"$D/export.fifo" 2>"$D/export.log" &
 	XP=$!
 	tee "$D/export.ts" <"$D/export.fifo" |
+		if [ "$RECORD" = 1 ]; then python3 "$HERE/ts-tap-recorder.py" "$D" 2>"$D/recorder.log"; else cat; fi |
 		"$PACER" - "$RATE" ${clock[@]+"${clock[@]}"} \
 			--latency-ms "$cushion" --max-latency-ms "$cap" --stall-ms 5000 --on-stall continue \
 			--stats-interval-ms 1000 >"$D/wire.ts" 2>"$D/pacer.log" &
 	PP=$!
 	sleep 1
-	echo "$(date -u +%T) $name cushion=$cushion cap=$cap"
+	echo "$(date -u +%T) $name cushion=$cushion cap=$cap clock=${arm_clock:-$CLOCK}"
 	python3 "$HERE/p2o-feed.py" "$CLIP" |
 		"$M" "${MOQ_DIAL[@]}" "$URL" --broadcast lane import ts --program 1 2>"$D/import.log"
 	sleep 3

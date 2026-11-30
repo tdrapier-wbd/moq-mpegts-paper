@@ -576,7 +576,26 @@ Every conserving arm carried all 7,565 pictures the export delivered. The stream
 
 **Criteria 1 and 3 are met, and criterion 2 moves the bound down on both clocks**, but not as a coefficient. The peak frame does not reach the pacer's buffer as a burst: the current export spreads each frame within its delay, and occupancy peaked 25–50 ms above the cushion under every cap. On the media clock every rung conserves, down to 1.5×, whose 275 ms cap the buffer reached to within 1.3 ms; the floor is the cushion plus that margin, not a multiple of the peak frame. On the stream clock (lane 2's setting) the two losing rungs lost to late arrival, not to the cap: at 2.0× the buffer never reached it. Content arriving after its slot is dropped there, so a 250 ms cushion lost content to two of six arrival bursts of 0.4–0.6 s on loopback, and lane 2's 1,000 ms cushion lost none. That cushion is in turn below an export stall of 2.4 s, which cost the void control 107,554 packets.
 
-**What it changes.** Measurement 11's 2.5×–3.6× was a property of the September export, which delivered a frame as one burst. On current `main` the edge's cap needs the cushion plus some tens of milliseconds, and the stream-clocked edge's cushion must cover the arrivals' lateness instead: here up to 0.6 s on one host. **Limits:** one source, loopback on the laptop, one run per arm; what a network path adds to the lateness is unmeasured, and so is whether the stream-clocked arms' larger bursts are the host's or come from how that pacer reads.
+**What it changes.** Measurement 11's 2.5×–3.6× was a property of the September export, which delivered a frame as one burst. On current `main` the edge's cap needs the cushion plus some tens of milliseconds, and the stream-clocked edge's cushion must cover the arrivals' lateness instead: here up to 0.6 s on one host. **Limits:** one source, loopback on the laptop, one run per arm; what a network path adds to the lateness is unmeasured, and the origin of the stream-clocked arms' larger bursts is open (below).
+
+### Does the stream-clocked pacer hold the export back?
+
+**Why.** The pacer's loop serves the byte clock first and takes one input packet per pass, through a 1,024-packet channel (about 60 ms at 26 Mb/s) against a ~3,000-packet peak frame. A pacer that stops reading blocks the export on its output, and an export that falls behind the relay loses groups (above) and, on upstream's current design, a lagging track for good ([moq#10045](https://github.com/moq-dev/moq/issues/10045)). The export stalls and large bursts came in 4 of the stream clock's 9 arms and none of the media clock's 5.
+
+**Instrument.** [`ts-tap-recorder.py`](scripts/ts-tap-recorder.py) between the export's tee and the pacer: one thread reads the export into memory as fast as it writes, logging each read's time and size, so the export is never blocked; another writes to the pacer; the bytes read but not yet taken by the pacer (the backlog) are sampled every 5 ms. Graded by [`t19-ladder-grade.py`](scripts/t19-ladder-grade.py): the export's longest silence between reads and the backlog's peak and p99, in milliseconds at the mux rate.
+
+**Arms.** At the 2.0× rung (250 ms cushion, 366 ms cap), where the stream clock lost content: stream, media, stream, media, stream, media, 300 s each, the recorder in every arm.
+
+**Criteria, fixed before the first arm:**
+
+1. **The recorder is transparent:** every arm's pacer receives every byte the export wrote, and the conservation grade runs as before.
+2. **The pacer holds the export back** if, in at least two of the three stream-clock arms, the backlog peaks above 100 ms while no media-clock arm's exceeds 20 ms.
+3. **The host or the export is the source** if the export's own output falls silent for 300 ms or more in arms of both clocks while the backlog stays under 20 ms.
+4. Otherwise the check is inconclusive, and the counts are reported as they are.
+
+Both criteria read the arm from 10 s on: in the rig's check the export's join backlog queued 100 ms in the recorder in the first second, while the pacer primed.
+
+**Result: inconclusive (criterion 4), and the clock-specific hold-back is not supported.** The recorder was transparent in all six arms (criterion 1). Every arm conserved every payload packet past the join, with 0 continuity events, 0 PCR intervals above 40 ms and no stall of the export's own; the largest arrival was 787–3,281 packets, and the export never fell silent for 300 ms (longest 161 ms). The backlog, read from 10 s on, peaked at 144, 54 and 23 ms on the stream clock and 162, 60 and 22 ms on the media clock, under 2.5 ms at p99 in every arm: both pacers occasionally stop reading for 100–160 ms, alike, so the read pauses are not the stream clock's. The 0.4–0.6 s late bursts and the export stalls of the earlier stream-clock arms did not recur in three more, so their origin stays open; what is excluded is a pacer, of either clock, holding the export back for longer than about 160 ms.
 
 ## Conclusion
 

@@ -22,6 +22,7 @@ any measures the pacer's tolerance of a source stall, not its burst bound.
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -125,6 +126,29 @@ def main() -> int:
 		"--absolute", "--jitter-max", "13", "--bitrate", str(rate), "-O", "drop"))
 	jitter_fail = int(m.group(1).replace(",", "")) if m else None
 
+	recorder = None
+	if os.path.exists(f"{arm}/arrivals.csv"):
+		times = [float(line.split(",")[0]) for line in open(f"{arm}/arrivals.csv").read().splitlines()[1:]]
+		gaps = sorted((b - a) * 1000 for a, b in zip(times, times[1:]))
+		rows = [line.split(",") for line in open(f"{arm}/backlog.csv").read().splitlines()[1:]]
+		queued = sorted(int(q) * 8 * 1000 / rate for t, q in rows)
+		steady = sorted(int(q) * 8 * 1000 / rate for t, q in rows if float(t) >= 10)
+		steady_gaps = sorted((b - a) * 1000 for a, b in zip(times, times[1:]) if a >= 10)
+		moved = re.search(r"read=(\d+) written=(\d+)", open(f"{arm}/recorder.log").read())
+		recorder = {
+			"export_gap_max_ms": round(gaps[-1], 1) if gaps else None,
+			"export_gaps_over_300ms": sum(1 for x in gaps if x >= 300),
+			"export_gaps_over_100ms": sum(1 for x in gaps if x >= 100),
+			"backlog_peak_ms": round(queued[-1], 1) if queued else None,
+			"backlog_p99_ms": round(queued[int(0.99 * (len(queued) - 1))], 1) if queued else None,
+			"backlog_over_100ms_s": round(sum(1 for x in queued if x > 100) * 0.005, 2),
+			"after_10s": {"backlog_peak_ms": round(steady[-1], 1) if steady else None,
+				"export_gap_max_ms": round(steady_gaps[-1], 1) if steady_gaps else None,
+				"export_gaps_over_300ms": sum(1 for x in steady_gaps if x >= 300)},
+			"read": int(moved.group(1)) if moved else None,
+			"written": int(moved.group(2)) if moved else None,
+		}
+
 	tot = {k: sum(p[k] for p in pids.values()) for k in ("export", "wire", "lost", "head", "tail", "added")}
 	print(json.dumps({
 		"arm": arm.rstrip("/").rsplit("/", 1)[-1],
@@ -135,6 +159,7 @@ def main() -> int:
 		"pacer": {k: done.get(k) for k in ("dropped", "late_drops", "underruns", "stalls", "resyncs",
 			"pcr_inserted", "max_content_gap")},
 		"export_stall_events": stalls,
+		"recorder": recorder,
 		"arrival_max_burst": int(arrival.get("max_burst", 0)),
 		"buffer_high_water_ms": round(high * PACKET * 8 * 1000 / rate, 1),
 		"buffer_ms": {"peak": round(ms[-1], 1) if ms else None,
