@@ -80,7 +80,7 @@ _Predicted:_ R4 passes; on moq-lite 07 the relay loss is seamless, and on the de
 
 ## Limits, fixed in advance
 
-- FFmpeg is the decoder, not an IRD; the hardware window (B-6) can repeat `kill` and `sources` at C2's timeout against a bank of IRDs.
+- FFmpeg is the decoder, not an IRD; the hardware window (P0-k, the site's IRDs) can repeat `kill` and `sources` at C2's timeout against a bank of IRDs.
 - Loopback: detection here is the idle timeout alone. On a real path, an idle timeout under a second meets loss and jitter that loopback does not have, which C3 prices only in part.
 - The select cell's splice is a model of a receiver's input select, at packet boundaries on the exports' recorded arrivals; a real IRD or switch may resynchronise differently.
 - The laptop's timings carry its scheduler; a Linux host repeats the cells whose results turn on less than half a second.
