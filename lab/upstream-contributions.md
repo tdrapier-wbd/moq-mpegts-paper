@@ -212,7 +212,7 @@ Cluster peer churn pinned every worker inside one poll: the relay stayed alive a
 
 ### What a redundant pair must share — merged as [#5412](https://github.com/moq-dev/moq/pull/5412), its shared epoch since removed
 
-A quest-only PR replacing `plan-ts-alignment`: a shared `--epoch` (refusals built as [#5480](https://github.com/moq-dev/moq/pull/5480)); passthrough cuts on its grid; `--sync` legs whose counters restart per group, released by clock recovery rather than wall time; and RTP legs that stay silent rather than send a datagram they cannot fill. **Merged.** #5967 has since removed the shared importer epoch and its alignment (§ _Active/active source failover_), so we closed our co-start test [#5955](https://github.com/moq-dev/moq/pull/5955); #6554, merged, removed `--sync` (#5949).
+A quest-only PR replacing `plan-ts-alignment`: a shared `--epoch` (refusals built as [#5480](https://github.com/moq-dev/moq/pull/5480)); passthrough cuts on its grid; `--sync` legs whose counters restart per group, released by clock recovery rather than wall time; and RTP legs that stay silent rather than send a datagram they cannot fill. **Merged**; #5967 removed the shared epoch and its alignment, so we closed our co-start test [#5955](https://github.com/moq-dev/moq/pull/5955); #6554 removed `--sync` (#5949).
 
 ### Stateless resets: a restarted relay's ([#5861](https://github.com/moq-dev/moq/issues/5861)) and clients resuming together ([#8382](https://github.com/moq-dev/moq/issues/8382))
 
@@ -260,7 +260,7 @@ T28's attribution depends on neither, because it rests on the acknowledgement fr
 
 ### The relay gives up inside a subscriber's delay — reported, fixed, regressed, fixed
 
-Across a 117 ms path's blackouts, `moq-relay` reset a subscriber's groups `Old` at stalls of 0.6 s under `export ts --delay 2s` and 1.6–2.1 s at 5,822 ms ([T83](test-83-mixed-plane-pair.md) Part D). **Cause:** the TS export stated half its delay as the subscription's maximum. **Fixed** by [#9067](https://github.com/moq-dev/moq/pull/9067): exports then evicted only at stalls reaching their delay. **Regressed** ([#9320](https://github.com/moq-dev/moq/issues/9320)), bisected to [#7017](https://github.com/moq-dev/moq/pull/7017), which ages an application-limited BBRv3 bandwidth estimate. **Fixed** by [#9460](https://github.com/moq-dev/moq/pull/9460), pacing by the probed maximum: its head evicts in 5 of 64 windows and the merged build in 7, their base 40 and 44 (T83 Part D). Verified.
+Across a 117 ms path's blackouts, `moq-relay` reset a subscriber's groups `Old` at stalls of 0.6 s under `export ts --delay 2s` and 1.6–2.1 s at 5,822 ms ([T83](test-83-mixed-plane-pair.md) Part D). **Cause:** the TS export stated half its delay as the subscription's maximum. **Fixed** by [#9067](https://github.com/moq-dev/moq/pull/9067): exports then evicted only at stalls reaching their delay. **Regressed** ([#9320](https://github.com/moq-dev/moq/issues/9320)), bisected to [#7017](https://github.com/moq-dev/moq/pull/7017), which ages an application-limited BBRv3 bandwidth estimate. **Fixed** by [#9460](https://github.com/moq-dev/moq/pull/9460), pacing by the probed maximum: the merged build evicts in 7 of 64 windows, its base in 44 (T83 Part D).
 
 ### The media-aware export drops a field-coded feed's pictures — reported, fixed
 
@@ -447,7 +447,7 @@ Residue outside both issues: TDT/TOT off-grid, one or two PCR-only packets per 4
 
 ### A source behind its own timeline — reported as [#9787](https://github.com/moq-dev/moq/issues/9787)
 
-A passthrough export whose source falls `--delay` behind its PCR timeline drops every later object without exiting; a young one fails on a 1 s lag ([`xc-input-pause.sh`](scripts/xc-input-pause.sh), loopback, `ed3a2697c4`). **State:** open, confirmed; quest `m3/jitter-lag-step`.
+A passthrough export whose source falls `--delay` behind its PCR timeline drops every later object without exiting; a young one fails on a 1 s lag ([`xc-input-pause.sh`](scripts/xc-input-pause.sh), loopback, `ed3a2697c4`). **State:** fix in [#10012](https://github.com/moq-dev/moq/pull/10012) (quest `m3/jitter-lag-step`): 1 and 2.5 s pauses at 7.5 and 120 s keep the clip after them byte-identical.
 
 ### Keyframe parameter sets ahead of the AUD — reported as [#5951](https://github.com/moq-dev/moq/issues/5951)
 
