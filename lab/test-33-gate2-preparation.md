@@ -138,7 +138,7 @@ The PCR rides the video PID in the contribution, so remapping that PID moves bot
 | 4 | Video PTS less PCR 618–1446 ms before the change, 726–1441 ms after; control 618–1446 ms | **pass** |
 | 5 | Video 640 ms against a 1,200 ms GOP; audio 144 and 288 ms, the control's own | **pass** |
 
-The media-aware lane makes one revision two: 150 ms after the last video on the old PID, PMT version 1 drops the video and moves the PCR to the first audio PID; 475 ms later, version 2 adds the video on its new PID from a random-access frame. The passthrough lane forwards the source's single revision. The first two runs were void, both the rig's: it took the clip at the hand-off's 25 Mb/s rather than its own 9.94 Mb/s, and `tsp -P regulate --pcr-synchronous` holds to the first PCR PID and, once the PCR moved, sent the last 60 s in under a second; [`p2o-feed.py`](scripts/p2o-feed.py) paces by the PCR on any PID.
+The media-aware lane makes one revision two: 150 ms after the last video on the old PID, PMT version 1 drops the video and moves the PCR to the first audio PID; 475 ms later, version 2 adds the video on its new PID from a random-access frame. The passthrough lane forwards the source's single revision. The media-aware export logs about 31 _media skipped upstream_ a second on this recording, control and fixture alike, almost all on its verbatim tracks, on `a843d23b`, `7c05013e` and current `main`, and with `--program 1`; lane 2 logs none live. The output above is graded, not the log. The first two runs were void, both the rig's: it took the clip at the hand-off's 25 Mb/s rather than its own 9.94 Mb/s, and `tsp -P regulate --pcr-synchronous` holds to the first PCR PID and, once the PCR moved, sent the last 60 s in under a second; [`p2o-feed.py`](scripts/p2o-feed.py) paces by the PCR on any PID.
 
 ## Part B — The acceptance harness, dry-run against the software reference receiver
 
@@ -323,7 +323,7 @@ Written from software measurements before any hardware result, so that the windo
 7. **A video PID change reaches the IRD as two PMT revisions on the media-aware lane**, video absent for about 625 ms between them and the PCR moved to the first audio PID; on the passthrough lane as the source's one ([P2-o](#part-a-item-4-on-real-coded-video-p2-o-fixed-before-running)).
 8. **Not predicted:** SMPTE 2038 and closed captions, since the one recording carrying them did not start (item 2), and an MPTS feed.
 
-**Before the window, in order:** read the feed's PMT size (`tstables`); grade the tap with `ts-tstd.py` and TSDuck over an hour; replay the known-good file through the gateway (above); start the gateway hours before anyone reads PCR_FO or PCR_DR, log its clock through the window, and record the analyser's PCR measurement filter; set its per-PID timeouts from the tap's own gaps. During the soak, play P2-o's fixture and control through each lane into the IRDs, paced by `p2o-feed.py`.
+**Before the window, in order:** read the feed's PMT size (`tstables`); grade the tap with `ts-tstd.py` and TSDuck over an hour; replay the known-good file through the gateway (above); start the gateway hours before anyone reads PCR_FO or PCR_DR, log its clock through the window, and record the analyser's PCR measurement filter; set its per-PID timeouts from the tap's own gaps. Only if the site lends an IRD input for it: P2-o's fixture and control through each lane, paced by `p2o-feed.py`, for item 7.
 
 ## Open
 

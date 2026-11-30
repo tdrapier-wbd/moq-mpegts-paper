@@ -1,6 +1,6 @@
 # T88 — A receive stage a third party installs unaided
 
-**State: designed, not run.** Criteria fixed below before anything is handed over. Nothing goes to the receiving site without the author's go-ahead and the site's agreement.
+**State: designed, kit built; not rehearsed, not run.** Criteria fixed below before anything is handed over. Nothing goes to the receiving site without the author's go-ahead and the site's agreement.
 
 ## Objective
 
@@ -10,20 +10,22 @@ It tests the package and its instructions, not the transport: every part of the 
 
 ## Environment
 
-- **Source:** the live feed's standing relay on the primary, unchanged. The receiver is one more subscriber, with a subscribe-scoped token for the one broadcast, delivered out of band.
+- **Source:** a trial relay on the primary with a certificate that persists across its restarts, fed by its own import of the contribution from the hand-off host's loopback group, both at the build the package ships. The standing relay will not do: it generates its certificate at each start, and a generated one lasts 14 days, so a pinned fingerprint fails at its first restart; and a client of another build may refuse its catalog (current `main` refuses the standing one's). The receiver holds a subscribe-scoped token for the one broadcast, delivered out of band.
 - **Receiver host:** the site's, Linux x86-64, any distribution he runs; a VM is allowed and recorded. Outbound UDP to the relay's port; no inbound port. Its clock disciplined by NTP or PTP, recorded.
 - **Output:** RTP, unicast or multicast, into a spare input of his probe and multiviewer. With no spare input it stands in for the media-aware feed for the window, which is then the comparison's lost arm and is recorded so.
 - **Comparison:** the media-aware lane the site already receives over SRT, whose chain is the same export and pacer on our secondary.
 
 ## The package
 
-Built by us, in `lab/kits/t88/`, from pinned versions only; placeholders for every address and credential.
+[`lab/kits/t88/`](kits/t88/README.md), its page the instructions; `make-package.sh` builds the package from built binaries; placeholders for every address and credential.
 
-- Static `moq` from current `main` and `mpegts-pacer` at its tagged release, as shipped binaries with their checksums.
+- `moq` at the trial relay's build and `mpegts-pacer` at its tagged release, with their checksums and the oldest glibc they accept (2.39 for builds on the hosts; a site on an older distribution needs a build for it).
 - An install script that checks its preconditions before changing anything and exits non-zero on the first failure: architecture, clock synchronised, the relay reachable and its certificate's fingerprint matching the one supplied, the token accepted for the broadcast, the output address reachable. It then installs one service, running as its own user, that restarts on exit and at boot: `moq export ts` into `mpegts-pacer --stream-clock` with the lane's rate and cushion, RTP out.
 - A `status` command: the service's state, its restarts, and the pacer's counters (output rate, stuffing, late drops, mutes).
 - `upgrade` from a second package version, and `uninstall`, which leaves nothing behind.
 - One page of instructions: what it needs, the three values he supplies (relay address and fingerprint, token, output address), the commands, what `status` should read, and what to send us if it does not.
+
+**Checked before the rehearsal**, on current `main` and the pacer's 0.1.1: on loopback, `run.sh` against a relay holding a year-long self-signed certificate, pinned by its SHA-256, sent the recorded contribution as RTP at the set 11.0 Mb/s, 365,702 packets in 50 s with no continuity error; the pacer dropped 156 late packets in its first 10 s and none after, and the token appeared in no log. On a Linux host, the package builds and `check` passes every step to the relay, then refuses a malformed fingerprint and an unreachable relay, each with its reason. Install, upgrade and removal have not run: they are the rehearsal's.
 
 ## Procedure
 

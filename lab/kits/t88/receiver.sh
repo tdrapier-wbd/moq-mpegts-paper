@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+# moq-receiver: install, check, report on, upgrade and remove the receive stage. See README.md.
+#
+#   receiver.sh check receiver.env      every precondition, changing nothing
+#   sudo receiver.sh install receiver.env
+#   receiver.sh status
+#   sudo receiver.sh upgrade            from a newer package's directory; keeps the settings
+#   sudo receiver.sh uninstall          removes everything install made, and says what is left
+
+set -uo pipefail
+PKG=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+NAME=moq-receiver
+OPT=/opt/$NAME ETC=/etc/$NAME UNIT=/etc/systemd/system/$NAME.service LINK=/usr/local/sbin/$NAME
+REQUIRED=(RELAY_URL RELAY_FINGERPRINT TOKEN BROADCAST OUTPUT)
+
+ok() { printf '  ok    %s\n' "$*"; }
+fail() {
+	printf '  FAIL  %s\n' "$*"
+	exit 1
+}
+manifest() { sed -n "s/^$1=//p" "$PKG/MANIFEST"; }
+need_root() { [ "$(id -u)" = 0 ] || fail "run this with sudo"; }
+
+load() {
+	[ -r "${1:-}" ] || fail "settings file '${1:-}' not found or not readable"
+	set -a
+	# shellcheck disable=SC1090
+	. "$1"
+	set +a
+	local v
+	for v in "${REQUIRED[@]}"; do
+		[ -n "${!v:-}" ] && [[ ${!v} != *"<"* ]] || fail "$v is not filled in, in $1"
+	done
+	RELAY_FINGERPRINT=$(tr -d ':' <<<"$RELAY_FINGERPRINT" | tr 'A-F' 'a-f')
+	[[ $RELAY_FINGERPRINT =~ ^[0-9a-f]{64}$ ]] ||
+		fail "RELAY_FINGERPRINT must be 64 hexadecimal characters (a SHA-256), colons allowed"
+	ok "settings: all five values filled in"
+}
+
+check() {
+	echo "Checking (nothing is changed):"
+	[ "$(uname -m)" = x86_64 ] || fail "this package is for x86-64; this host is $(uname -m)"
+	ok "architecture x86-64"
+	command -v systemctl >/dev/null || fail "systemd not found"
+	ok "systemd"
+	local have want
+	have=$(ldd --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+$')
+	want=$(manifest glibc_min)
+	[ -n "$have" ] && [ "$(printf '%s\n%s\n' "$want" "$have" | sort -V | head -1)" = "$want" ] ||
+		fail "needs glibc $want or later; this host has ${have:-none found}"
+	ok "glibc $have (needs $want)"
+	[ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ] ||
+		fail "the clock is not synchronised (timedatectl: NTPSynchronized=no); enable NTP or PTP first"
+	ok "clock synchronised"
+	(cd "$PKG" && sha256sum --quiet -c SHA256SUMS) || fail "package files do not match SHA256SUMS; download it again"
+	ok "package checksums"
+	load "$1"
+	ip route get "${OUTPUT%:*}" >/dev/null 2>&1 || fail "no route to the output address ${OUTPUT%:*}"
+	ok "route to the output ${OUTPUT%:*}"
+	local err bytes
+	err=$(mktemp)
+	local sep='?'
+	[[ $RELAY_URL == *\?* ]] && sep='&'
+	bytes=$(MOQ_CONNECT="$RELAY_URL${sep}jwt=$TOKEN" timeout 20 "$PKG/bin/moq" \
+		--connect-tls-fingerprint "$RELAY_FINGERPRINT" --broadcast "$BROADCAST" export ts --delay 2s \
+		2>"$err" | head -c 1880000 | wc -c)
+	if [ "$bytes" -lt 1880000 ]; then
+		local why="the relay did not answer within 20 s (network or firewall: outbound UDP to its port)"
+		grep -qiE 'fingerprint|certificate' "$err" && why="the relay's certificate does not match RELAY_FINGERPRINT"
+		grep -qiE 'unauthori|forbidden|denied|401|403|token' "$err" && why="the relay refused the token"
+		grep -qiE 'not found|unannounced|no such broadcast' "$err" && why="the relay has no broadcast named $BROADCAST"
+		echo "  last lines from the client:"
+		sed -E 's/\x1b\[[0-9;]*m//g' "$err" | tail -5 | sed 's/^/        /'
+		rm -f "$err"
+		fail "$why"
+	fi
+	rm -f "$err"
+	ok "relay reached, certificate matched, token accepted, $BROADCAST received"
+	echo "All checks passed."
+}
+
+unit() {
+	cat <<EOF
+[Unit]
+Description=MoQ receive stage ($NAME)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=$NAME
+EnvironmentFile=$ETC/receiver.env
+ExecStart=$OPT/current/run.sh
+Restart=always
+RestartSec=2
+MemoryMax=8G
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+
+place() {
+	local v
+	v=$(manifest version)
+	install -d -m 0755 "$OPT/$v"
+	install -m 0755 "$PKG/bin/moq" "$PKG/bin/mpegts-pacer" "$PKG/run.sh" "$PKG/receiver.sh" "$OPT/$v/"
+	install -m 0644 "$PKG/MANIFEST" "$PKG/README.md" "$OPT/$v/"
+	ln -sfn "$OPT/$v" "$OPT/current"
+	ln -sfn "$OPT/current/receiver.sh" "$LINK"
+	ok "version $v in $OPT/$v"
+}
+
+install_() {
+	need_root
+	[ -e "$UNIT" ] && fail "already installed; use upgrade, or uninstall first"
+	check "${1:-}" || exit 1
+	echo "Installing:"
+	id "$NAME" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin "$NAME"
+	ok "service user $NAME"
+	place
+	install -d -m 0700 "$ETC"
+	install -m 0600 "$1" "$ETC/receiver.env"
+	ok "settings in $ETC/receiver.env, readable by root only"
+	unit >"$UNIT"
+	systemctl daemon-reload && systemctl enable --now "$NAME" >/dev/null 2>&1 || fail "the service did not start"
+	ok "service $NAME enabled and started"
+	sleep 15
+	status
+}
+
+status() {
+	local v
+	v=$(sed -n 's/^version=//p' "$OPT/current/MANIFEST" 2>/dev/null)
+	echo "$NAME ${v:-not installed}"
+	systemctl show "$NAME" -p ActiveState -p SubState -p NRestarts -p ActiveEnterTimestamp 2>/dev/null |
+		sed 's/^/  /'
+	local s
+	s=$(journalctl -u "$NAME" -o cat -n 2000 2>/dev/null | grep 'mpegts-pacer: sample' | tail -1)
+	if [ -n "$s" ]; then
+		echo "  pacer, latest sample:"
+		tr ' ' '\n' <<<"$s" | grep -E '^(state|out|late_drops|underruns|stalls|muted|rejoins|media_rate_bps)=' |
+			sed 's/^/    /'
+	else
+		echo "  pacer: no sample yet (one every 10 s once media flows)"
+	fi
+	echo "  last warnings:"
+	journalctl -u "$NAME" -o cat -n 2000 2>/dev/null | grep -E 'WARN|ERROR|FAIL|STALL' | tail -3 | cut -c1-200 |
+		sed 's/^/    /'
+}
+
+upgrade() {
+	need_root
+	[ -e "$UNIT" ] || fail "not installed; use install"
+	[ "$PKG" != "$(readlink -f "$OPT/current")" ] || fail "run upgrade from the new package's directory"
+	[ "$(manifest version)" != "$(sed -n 's/^version=//p' "$OPT/current/MANIFEST")" ] ||
+		fail "version $(manifest version) is already installed"
+	check "$ETC/receiver.env" || exit 1
+	echo "Upgrading:"
+	place
+	unit >"$UNIT"
+	systemctl daemon-reload && systemctl restart "$NAME" || fail "the service did not restart"
+	ok "service restarted on $(manifest version)"
+	sleep 15
+	status
+}
+
+uninstall() {
+	need_root
+	systemctl disable --now "$NAME" >/dev/null 2>&1
+	rm -f "$UNIT" "$LINK"
+	systemctl daemon-reload
+	rm -rf "$OPT" "$ETC"
+	id "$NAME" >/dev/null 2>&1 && userdel "$NAME"
+	local left=()
+	for p in "$UNIT" "$LINK" "$OPT" "$ETC"; do [ -e "$p" ] && left+=("$p"); done
+	id "$NAME" >/dev/null 2>&1 && left+=("user $NAME")
+	pgrep -f "$OPT/" >/dev/null && left+=("a running process from $OPT")
+	[ ${#left[@]} = 0 ] || fail "left behind: ${left[*]}"
+	ok "removed; nothing of $NAME remains"
+}
+
+case ${1:-} in
+check) check "${2:-}" ;;
+install) install_ "${2:-}" ;;
+status) status ;;
+upgrade) upgrade ;;
+uninstall) uninstall ;;
+*)
+	sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
+	exit 2
+	;;
+esac

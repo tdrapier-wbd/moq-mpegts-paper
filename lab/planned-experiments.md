@@ -8,8 +8,8 @@ The campaign's forward roadmap: what is outstanding, why it matters, what gates 
 
 | # | What remains | Why it matters | Gate | Done when | Protocol |
 | --- | --- | --- | --- | --- | --- |
-| P0-k | Hardware TR 101 290 P1/P2 soak of paced output, ≥ 72 h, including ST 2022-7 under loss, with the source-clock-drift and mid-stream PID-change fixtures | The top open question ([Evidence](evidence.md) §5, rows 1 and 6): the pacing design is software-validated, not broadcast-acceptable | B-6 | A `hardware:` domain P1/P2 result on both lanes over the full window, accuracy from the bytes and overall jitter and delay factor on arrival at the RTP input; 2022-7 graded under loss on two passthrough legs' RTP, each from a stream-clocked pacer, at the receiver's class; both fixtures graded; the site network's UDP and QUIC posture recorded | [T7](test-7-timing-integrity.md) |
-| P0-d | The analyser-specific rows of the Gate 2 acceptance harness | Completes the acceptance test the harness was built for | B-6 | Every analyser row of T33's fixed pass table taken | [T33](test-33-gate2-preparation.md) |
+| P0-k | IRD soak at the receiving site: the three MoQ hand-off lanes' SRT sends into its IRDs, beside the untouched contribution as the control, ≥ 72 h, graded by its existing probe | The top open question ([Evidence](evidence.md) §5, rows 1 and 6): every lane is validated in software and by the site's probe, none yet decoded by an IRD | B-6 | Per lane over the full window: lock and decode held, each IRD event matched to the probe's alarms and our counters and the source's own events named, none on a MoQ lane that the control does not share; the site network's UDP and QUIC posture recorded | [T7](test-7-timing-integrity.md) |
+| P0-d | The analyser rows of the Gate 2 acceptance harness, from the site's probe | Completes the acceptance test the harness was built for; no further analyser is planned | B-6 | Every row of T33's pass table the probe reports taken, the rest recorded as unmeasured | [T33](test-33-gate2-preparation.md) |
 
 ## P1 — establishes where one architecture is superior
 
@@ -53,8 +53,8 @@ Set aside: the QoS line's lag histogram (R8 only), the E2EE line beyond P1-ae's 
 
 | Gate | State | Unblocks |
 | --- | --- | --- |
-| **B-6** A professional DVB analyser and a bank of IRDs, on loan | no analyser or IRD bank on loan; a broadcast engineer has been asked (ticket open) to take four SRT sends into his IRDs and analyser, his listeners and window awaited | P0-k, P0-d, P1-aw |
-| **Inside the hardware window**, which the analyser and IRDs share, measure against the live feed; debug no harness and run no cell that needs no hardware. [T33](test-33-gate2-preparation.md) orders the work. |
+| **B-6** IRDs at the receiving site, behind its existing probe | the site's probe and monitors take all four SRT sends; its IRDs behind them awaited (ticket open) | P0-k, P0-d, P1-aw |
+| **Inside the hardware window** measure against the live feed; debug no harness and run no cell that needs no hardware. [T33](test-33-gate2-preparation.md) orders the work. |
 
 ## Deliberately not doing
 
