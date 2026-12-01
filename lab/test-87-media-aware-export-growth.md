@@ -1,6 +1,6 @@
 # T87 — The media-aware export's memory growth, profiled
 
-**State: criteria fixed; the 12 h run is under way.**
+**State: run and graded. The growth is reproduced and is held allocations: each reader's delivery record in `moq-net`, the map upstream's fix for the relay's report map bounds. Neither the allocator nor following accounts for most of it.**
 
 ## Objective
 
@@ -41,4 +41,24 @@ Fixed before the run. Growth is measured from the first hour to the end, as a ra
 
 ## Results
 
-Pending.
+Each arm ran its 12 h with one start of each process: no restart, and no republish, since each shadow's import ran throughout. Their logs hold warnings only in the first minute and at the stop. Resident memory, megabytes an hour from 1 h to 12 h:
+
+| Arm              | Export, 1 h → 12 h | Export | Import | Relay |
+| ---------------- | ------------------ | ------ | ------ | ----- |
+| G, default       | 420 → 957 MB       | 49.5   | 23.5   | 36.3  |
+| J, `jemalloc`    | 259 → 571 MB       | 28.8   | 21.6   | 20.4  |
+| N, no `--follow` | 410 → 922 MB       | 47.3   | 23.9   | 35.4  |
+
+Arm J's sampled heap from its 1 h profile to its 12 h one, against its resident growth over the same span:
+
+| Process | Sampled heap | Growth | Of resident growth | Where it grows |
+| --- | --- | --- | --- | --- |
+| Export | 205 → 450 MB | 245 MB | 78 % | `rangemap` inserts under `Record` (`moq-net` `model/record.rs`), from the track cursor's `poll_next_item` and `poll_drop_probing`, read by the export's `poll_read_finish` |
+| Import | 177 → 397 MB | 220 MB | 93 % | the same inserts, from the publisher's `poll_track`, `mark_served` and `forward_range` |
+| Relay | 174 → 365 MB | 191 MB | 85 % | the same inserts, from the publisher's `poll_step` |
+
+- **EG1, met.** Arm G's export grows 49.5 MB an hour (47.1 over 1–6 h, 51.5 over 6–12 h), the lane's 47.
+- **EG2, not met.** Arm J's export grows 0.58 of arm G's: the default allocator adds about 20 MB an hour but does not account for most of the growth.
+- **EG3, met.** The export's sampled heap grows by 78 % of its resident growth: the growth is held allocations. Every process grows in the same place, each reader's delivery record (`Record`'s `reported` and `pending` range maps). Upstream's fix for the relay's report map (`181116521b`, coalescing each reader's records per group) bounds this structure, and `7c05013e` is its ancestor: T67's V5, arm M on that fix, decides whether the growth survives it.
+- **EG4, not met.** Arm N's export grows 0.96 of arm G's: following and stitching do not cause it, and the growth needs no republish.
+- **EG5, met.** In every arm, packets in less packets out stayed within one 10 s interval of the feed (a range of 168,179 to 168,441 packets, against twice arm G's), with no continuity error, and the export's longest output gap after the first hour was 31–32 ms, including the hours from 19:34Z, when the host was oversubscribed. No arm fell behind.
