@@ -54,6 +54,10 @@ Two hosts that had never run the package, one per trial relay, in passthrough at
 - **Defect, `status`.** Its warnings "since installed" read only the journal's last 2,000 lines, about 5.5 h of pacer samples: at the end it listed none of 16, and after an upgrade it lists the old process's shutdown as the new one's.
 - **Defect, the pair across a PCR wrap.** The source's PCR wrapped at about 05:44Z, after both legs' last restarts. A stream-clocked pacer keeps its slot index monotonic by adding one wrap's slots (1,649,957,885 at 26 Mb/s) at each wrap it passes, and a leg started after the wrap adds none; that span is 2 slots off a whole datagram and 40,813 off in sequence number. After the first upgrade the restarted leg differed from its partner on all 137,024 slots both carried in the next minute, and in the minute of the upgrade 11,953 slots were missing from both; once the second leg was upgraded the two agreed again. The relay restarts escaped it only because both came before the wrap. **On a 2022-7 pair, a leg restarted alone after a wrap stops merging with its partner until that partner restarts too**: in the site's 72 h trial, at the first such restart. The fix is the pacer's.
 
+## Rehearsal 2
+
+On 0.1.2 (`moq` at `181116521b`, the trial relays moved to the same build), one host that ran rehearsal 1's package and removed it, TSDuck already installed, its output to a grader on the same host ([`t88-single-grade.py`](scripts/t88-single-grade.py): per minute, datagrams, continuity errors and the longest silence; checked against TSDuck's own continuity count on injected loss), from 12-01 16:37Z. The relay restarts at 23:00Z; the upgrade to 0.1.3 and `uninstall` follow the 24 h. Installed from the page in 20 s from unpacking, every check passing; its first minute carried 872,735 packets with no continuity error and no silence over 4.9 ms.
+
 ## Limits, stated in advance
 
 - **One site, one engineer, one feed.** He knows the campaign and has watched every lane for weeks, which flatters criterion 1; a pass is evidence for an informed operator, not a naive client.
