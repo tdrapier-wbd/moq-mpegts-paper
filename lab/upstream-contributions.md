@@ -374,7 +374,7 @@ Filed as [**#3925**](https://github.com/moq-dev/moq/issues/3925): conformant egr
 
 **Contributed.** `export ts --sync --rtp udp://HOST:PORT`: RFC 2250 datagrams on the slot grid, numbered by timeline position, withholding any the leg cannot vouch for. Legs joined apart or losing complementary groups sent byte-identical datagrams; four tests fail without the withholding.
 
-**State.** Closed unmerged: [#6554](https://github.com/moq-dev/moq/pull/6554), merged, removed `--sync`, which the legs need. In-process RTP would be passthrough only, numbered by source packet position, scoped against a named receiver.
+**State.** Closed unmerged: [#6554](https://github.com/moq-dev/moq/pull/6554), merged, removed `--sync`, which the legs need. In-process RTP would be passthrough only, numbered by source packet position, scoped against a named receiver: raised as [#10120](https://github.com/moq-dev/moq/issues/10120) (the site's 2022-7 trial; numbered from the PCR, wraps from the wall clock, [T88](test-88-unaided-receiver-install.md)). Open.
 
 ### Four closed as completed by a planning document that changed no code
 
@@ -649,7 +649,7 @@ Four early requirements, filed before most measurements; three were closed by us
 
 - **#1861 was retracted on the economics.** Over a WAN beside SRT, the media-aware lane puts less than SRT on the wire, because it does not carry null stuffing a receiver regenerates ([T9](test-9-performance.md), [T14](test-14-data-plane-comparison.md)); and 1+1 byte identity was reached by deriving stream positions from the stream ([T12](test-12-dual-path-handoff.md)). Scrambled carriage and true MPTS stay out of reach for a demux/re-mux lane and belong to the packaging discussion (§7).
 - **#1839's remainder** went after the maintainer declined a module per transport without a customer; a transport-agnostic pacer replaced it ([T13](test-13-downstream-grooming.md)).
-- **#1838 was corrected rather than withdrawn.** PCR and mux-rate checks on moq's egress target a stream no IRD sees, and would sit in alarm on a healthy chain ([T7](test-7-timing-integrity.md), T13), so they are the pacer's. What pacing does not restore (sync, PAT/PMT, continuity, PID, transport error, CRC, PTS) is the defensible egress list. TR 101 290 is blind to the chain's worst failure, a pacer holding a byte-perfect carrier against a dead upstream with no programme packets (T12), which needs a count of programme-packet presence; at ingest, moq-layer counters (resyncs, bytes discarded per track) carry more than the ETSI list. The exporter still reports no TR 101 290 counters.
+- **#1838 was corrected rather than withdrawn.** PCR and mux-rate checks on moq's egress target a stream no IRD sees and would alarm on a healthy chain ([T7](test-7-timing-integrity.md), T13), so they are the pacer's. What pacing does not restore (sync, PAT/PMT, continuity, PID, transport error, CRC, PTS) is the defensible egress list. TR 101 290 misses a pacer padding a perfect carrier over a dead upstream (T12), which needs a programme-packet presence count; at ingest, moq-layer counters (resyncs, bytes discarded per track) carry more. The exporter still reports no TR 101 290 counters.
 
 ---
 
