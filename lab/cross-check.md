@@ -30,4 +30,4 @@
 
 ## Both ways
 
-**MSFTS carriage.** `moq-dev`'s MSF reader skips any track packaged other than LOC, CMAF or legacy, and its MSF types have no `mpeg2ts` packaging. Its whole multiplex appears only in its own catalog's `mpegts` section. Neither implementation therefore finds the other's TS through MSF (code). That is [moq-dev#3731](https://github.com/moq-dev/moq/issues/3731)'s question, open. Its quest, `msfts-convergence`, awaits a re-plan, and `moq2ts`'s carriage is [named](https://github.com/moq-dev/moq/issues/3731#issuecomment-6769099729) there as its consumer.
+**MSFTS carriage.** `moq-dev`'s MSF reader skips any track packaged other than LOC, CMAF or legacy, and its MSF types have no `mpeg2ts` packaging. Its whole multiplex appears only in its own catalog's `mpegts` section. Neither implementation therefore finds the other's TS through MSF (code). [moq-dev#3731](https://github.com/moq-dev/moq/issues/3731) closed into quest `m2/ts-passthrough-msfts` (`6287d5a4e`): passthrough as raw 188-byte packets under `mpeg2ts` packaging, verified against `moq2ts` byte for byte. Open until it merges and we check that.

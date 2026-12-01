@@ -288,7 +288,7 @@ The relay retained memory in proportion to content carried — ~27–31 MB/hour 
 
 **The same run found growth that is not the relay's:** over 24 h the relay grew 243 MB and **`moq import ts` grew 137 MB**, so end-point totals make the relay look worse when it is the better process. The publisher fits a **line** at +2.83 MB/h (~24 GB/year) — it ratchets rather than caching. For permanent primary distribution the publisher is the process never meant to restart.
 
-**On the current QUIC stack the passthrough lane's relay and export grow again:** 1.73–1.92× and 1.19–1.55× over 72 h, linear ([T67](test-67-import-step-restart.md) SH4; [#9539](https://github.com/moq-dev/moq/issues/9539)). Our [heap profile](https://github.com/moq-dev/moq/issues/9539#issuecomment-7189528339) puts most of it in the default allocator, the relay's held 0.75 MB/h in `record.rs`'s report map, which [#9579](https://github.com/moq-dev/moq/pull/9579) folds: merged, closing the issue; [verified](https://github.com/moq-dev/moq/issues/9539#issuecomment-7310629973) on the media-aware path, pending on passthrough.
+**On the current QUIC stack passthrough's relay and export grow again:** 1.73–1.92× and 1.19–1.55× over 72 h, linear ([T67](test-67-import-step-restart.md) SH4; [#9539](https://github.com/moq-dev/moq/issues/9539)). Our [heap profile](https://github.com/moq-dev/moq/issues/9539#issuecomment-7189528339) puts most in the default allocator, the relay's held 0.75 MB/h in `record.rs`'s report map, which [#9579](https://github.com/moq-dev/moq/pull/9579) folds: merged; [verified](https://github.com/moq-dev/moq/issues/9539#issuecomment-7310629973) on media-aware; on passthrough the map stays flat, the allocator still grows (T67 V2–V3).
 
 [**#3493**](https://github.com/moq-dev/moq/issues/3493) — **closed** via [#3793](https://github.com/moq-dev/moq/pull/3793) (`5d0991b9`). On upstream `main` `9d2a4f6e`, a 24 h re-soak confirms the fix: importer slope +0.23 MB/h vs original +2.83 ([T21 § _The #3493 re-soak_](test-21-permanence-soak.md#the-3493-re-soak)). Sampled per PID over 6 h, growth is **+2.91 MB/h in `moq import ts` itself**; the issue carries fits and caveats.
 
@@ -374,7 +374,7 @@ Filed as [**#3925**](https://github.com/moq-dev/moq/issues/3925): conformant egr
 
 **Contributed.** `export ts --sync --rtp udp://HOST:PORT`: RFC 2250 datagrams on the slot grid, numbered by timeline position, withholding any the leg cannot vouch for. Legs joined apart or losing complementary groups sent byte-identical datagrams; four tests fail without the withholding.
 
-**State.** Closed unmerged: [#6554](https://github.com/moq-dev/moq/pull/6554), merged, removed `--sync`, which the legs need. In-process RTP would be passthrough only, numbered by source packet position, scoped against a named receiver: raised as [#10120](https://github.com/moq-dev/moq/issues/10120) (the site's 2022-7 trial; numbered from the PCR, wraps from the wall clock, [T88](test-88-unaided-receiver-install.md)). Open.
+**State.** Closed unmerged: [#6554](https://github.com/moq-dev/moq/pull/6554), merged, removed `--sync`, which the legs need. In-process RTP would be passthrough only, numbered by source packet position, scoped against a named receiver: raised as [#10120](https://github.com/moq-dev/moq/issues/10120) (the site's 2022-7 trial, [T88](test-88-unaided-receiver-install.md)), closed as planned: quest `m3/ts-passthrough-rtp`, after `m2/ts-passthrough-msfts`, numbers from the PCR and the wall clock.
 
 ### Four closed as completed by a planning document that changed no code
 
@@ -448,7 +448,7 @@ A passthrough export whose source falls `--delay` behind its PCR timeline drops 
 
 ### A track refused for lag is dropped for the export's life — reported as [#10045](https://github.com/moq-dev/moq/issues/10045)
 
-Host memory exhaustion stalled the hand-off's media-aware export, and the relay closed its teletext subscription as lagged. Since [#9135](https://github.com/moq-dev/moq/pull/9135) a refused track ends for good while another reads: PID 131 stayed announced and empty for 44 min, until restart ([T83](test-83-mixed-plane-pair.md) Part E; `7c05013e`, unchanged on `94d8aee7`). Asked: rejoin at the newest group, or drop the PID. **State:** open.
+Host memory exhaustion stalled the hand-off's media-aware export, and the relay closed its teletext subscription as lagged. Since [#9135](https://github.com/moq-dev/moq/pull/9135) a refused track ends for good while another reads: PID 131 stayed announced and empty for 44 min, until restart ([T83](test-83-mixed-plane-pair.md) Part E; `7c05013e`, unchanged on `94d8aee7`). Asked: rejoin at the newest group, or drop the PID. **State:** closed as planned: quest `m3/ts-export-bugs/blackout-and-pmt-withdrawal` drops the dead PID; it holds #9579 removed the lag refusal.
 
 ### Keyframe parameter sets ahead of the AUD — reported as [#5951](https://github.com/moq-dev/moq/issues/5951)
 
@@ -594,15 +594,17 @@ Eleven issues, [#24](https://github.com/mondain/msfts/issues/24)–[#34](https:/
 
 **The mux-rate answer is banked.** Both venues landed the same semantics in the same week: a stuffing target rather than a timing source, counted over 188-octet packets after null removal, with `mpegts.muxRate` and `mpeg2tsMuxRate` naming the same quantity.
 
-**"Just always pad" was corrected on substance.** Padding to a declared rate makes the _total_ bitrate correct without making byte _positions_ correct, and a receiver that clocks on packet arrival grades the positions. The measurements that size that gap were kept out of the design thread deliberately and filed as [#3925](https://github.com/moq-dev/moq/issues/3925).
+**"Just always pad" was corrected on substance.** Padding to a declared rate makes the _total_ bitrate correct without making byte _positions_ correct, and a receiver that clocks on packet arrival grades the positions. The measurements that size it went to [#3925](https://github.com/moq-dev/moq/issues/3925).
 
 **PCR needs clarifying rather than contesting.** Transmitting PCR is not what recovers a decoder's clock, and the egress here re-synthesises it on its own grid ([T19](test-19-pcr-grid-verification.md)), on which the IRD-facing case depends. The reply endorsed delivery-schedule conformance where the subscriber hands packets to its receiver, without stating that we regenerate rather than transmit PCR.
 
 **Group alignment is settled for us in the optional formulation** ([#31](https://github.com/mondain/msfts/issues/31)). Our one reply, after [#35](https://github.com/mondain/msfts/pull/35) published, reported four of six points resolved, with the payload unit (filtered 188-octet packets against access units) left with the editor at #33.
 
+**State.** Closed by [#10124](https://github.com/moq-dev/moq/pull/10124), planning quest `m2/ts-passthrough-msfts`: raw 188-byte passthrough under MSF `mpeg2ts` packaging, before 0.22.0.
+
 ### The maintainer's objection to the round, and why the volume half of it is right
 
-The editor objected to the volume of AI-written issues, rightly: he authored all sixteen PRs merged after them, so eleven issues in a day were eleven patches by one volunteer. Later asks went as pull requests ([`method-notes.md`](method-notes.md) §6). The `moq-dev` implementation is not the draft's reference, so an argument there stands on the draft's text and the base specifications, and a disagreement between the two projects is a convergence question for both.
+The editor objected to the volume of AI-written issues, rightly: he authored all sixteen PRs merged after them. Later asks went as pull requests ([`method-notes.md`](method-notes.md) §6). An argument there stands on the draft's text and the base specifications, not on `moq-dev`, which is not its reference.
 
 ### The output contract: what a rebuilding subscriber emits, filed as #37 and merged
 

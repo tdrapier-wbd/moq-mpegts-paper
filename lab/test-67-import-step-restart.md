@@ -194,6 +194,19 @@ _The fix verified, criteria fixed before running._ Upstream merged a fix for the
 
 **V5, not met: on the fix the media-aware chain does not grow.** Over arm M's first 12 h, with one start of each process, its export went from 317 MB at 1 h to 318 MB at 12 h (306–344 MB between), 0.03 MB an hour against T87's 49.5 on `7c05013e`; its import grew 0.99 MB an hour and its relay 0.25. Its warnings all fall in the first 12 s. By V6's letter arm M is void: its output exceeds its input by a steady 463 packets per 10 s, so the difference moved over 1.59 M packets against PG's 14,357 over the same hours. The excess is stuffing, not lag. A 20 s side export from M's relay carried every source PID and added null packets (PID 8191) as 0.30 % of its output, which the source has none of, where T87's arms on `7c05013e` put out what they took in; M's output had no continuity error and no gap over 31 ms. A packet balance cannot tell padding a media-aware export adds from a lag, so for such an export it counts payload PIDs only.
 
+_V1–V3 at 24 h, FG, FJ and PG one start of each process:_
+
+| Process | PG, 1 h → 24 h | FG, 1 h → 24 h | FJ, 1 h → 24 h | Slope 1–24 h, PG / FG / FJ |
+| --- | --- | --- | --- | --- |
+| relay | 273 → 335 MB (1.22×, +61) | 268 → 307 MB (1.14×, +38) | 240 → 205 MB (0.86×, −34) | +3.45 / +1.87 / −0.48 MB/h |
+| export | 293 → 320 MB (1.09×, +28) | 251 → 289 MB (1.15×, +38) | 237 → 286 MB (1.21×, +49) | +1.56 / +0.66 / +0.75 MB/h |
+| import | 199 → 217 MB (1.09×, +19) | 200 → 203 MB (1.01×, +3) | 199 → 193 MB (0.97×, −6) | +0.91 / +0.19 / −0.30 MB/h |
+
+- **V1 holds:** PG's relay grew 22 %, under half of arm G's 47 % in HP1 on an earlier `main`.
+- **V2 is not met at 24 h.** FG's relay grew 0.63 of PG's growth and its export 1.36 of it. By least-squares slope over the same hours the relay is at 0.54 and the export 0.42, so the endpoint reading is not one noisy sample, but the relay misses either way. FG still grows where FJ, the same build on `jemalloc`, does not: what the fix leaves lies in the default allocator, as HP2 found before it. V2's 72 h half is SH4's, read at 72 h.
+- **V3 holds:** between FJ's first profile (1 h) and its 24 h profile no stack through `moq_net::model::record` grows in the relay, the import or the export; the relay's sampled heap fell 12.2 MB and the import's 23.3 MB. The only stack that grew is the export's ingest of the group it is receiving (`lite::subscriber` `poll_serve`, +17.7 MB), and its sampled heap ranged 134–157 MB over the hours between, without a trend.
+- **V6 voids none:** row by row, each arm's difference between its cumulative input and output counts moved over 32,584 packets (FG), 33,150 (FJ) and 31,056 (PG) from 1 h to 24 h; no continuity error, no PCR step, no gap over 11 ms in any output.
+
 ## Conclusions
 
 1. **Upstream's import now carries an unflagged encoder switch in both directions**, as a marked programme switch that `export ts --stitch --follow` follows. Neither the backward step that ended T34's imports nor the forward one that ended its exports ends anything on `main`.
