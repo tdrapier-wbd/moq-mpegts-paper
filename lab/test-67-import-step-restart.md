@@ -192,6 +192,8 @@ _The fix verified, criteria fixed before running._ Upstream merged a fix for the
 - **V5, the media-aware export on the fix.** M's export grows at least 15 MB an hour from the first hour to 12 h (T87's EG1 threshold): its growth then survives the fix.
 - **V6, nothing ends or falls behind.** An arm whose supervisor records an exit is split as T87 splits it, and one whose difference between cumulative input and output counts moves by more than twice PG's range after the first hour is void (HP4).
 
+**V5, not met: on the fix the media-aware chain does not grow.** Over arm M's first 12 h, with one start of each process, its export went from 317 MB at 1 h to 318 MB at 12 h (306–344 MB between), 0.03 MB an hour against T87's 49.5 on `7c05013e`; its import grew 0.99 MB an hour and its relay 0.25. Its warnings all fall in the first 12 s. By V6's letter arm M is void: its output exceeds its input by a steady 463 packets per 10 s, so the difference moved over 1.59 M packets against PG's 14,357 over the same hours. The excess is stuffing, not lag. A 20 s side export from M's relay carried every source PID and added null packets (PID 8191) as 0.30 % of its output, which the source has none of, where T87's arms on `7c05013e` put out what they took in; M's output had no continuity error and no gap over 31 ms. A packet balance cannot tell padding a media-aware export adds from a lag, so for such an export it counts payload PIDs only.
+
 ## Conclusions
 
 1. **Upstream's import now carries an unflagged encoder switch in both directions**, as a marked programme switch that `export ts --stitch --follow` follows. Neither the backward step that ended T34's imports nor the forward one that ended its exports ends anything on `main`.
