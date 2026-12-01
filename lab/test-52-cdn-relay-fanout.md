@@ -327,6 +327,25 @@ _Measured, 72.0 h each, both nodes on v0.3.8._
 
 **The logged events.** The source's clock stepped 16,845 s without a discontinuity indicator four times, alternately back and forward (11-24 05:05:30 back, 08:17:21 forward, 15:50:46 back, 11-26 16:41:09 forward). The demultiplexed publisher republished at each, and its subscribers, run without stitching, restarted; the passthrough publisher exited on the two backward steps. The source's own continuity errors, which both publishers count (11-24 00:29 and 00:33, and at the forward steps), reach the passthrough lane's windows unchanged. The windows left are shared by all four graded subscribers at 11-24 03:30–03:31, with the 929 ms span, in a minute when the other node's subscribers also dropped late frames, so upstream of both nodes; at 11-26 12:49, with the 210 ms span; and seven more, each one subscriber's.
 
+### The late joiner's catalog after the max-age fix (criteria fixed before the first run)
+
+From `cd560bde5e` the publisher gave the catalog a zero max age, which draft 18 applies to its newest object, so through moqx a subscriber arriving after the catalog's one publish received nothing ([moq#8465](https://github.com/moq-dev/moq/issues/8465)), and the ramps since run `d66c892833`. Upstream's fix stops sending it. The opener's-join trials, unchanged ([`t52-local-join.sh`](scripts/t52-local-join.sh), the synthetic fixture, raw QUIC draft 18): on loopback moqx v0.3.7 (the release #8465 reproduced on; v0.3.8 and v0.3.9 ship no macOS build) in configurations N and D, and on both nodes (v0.3.8). Clients: `a0c9b3d881`, an 11-30 `main` with the fix, ten trials per relay and configuration; `cd560bde5e`, the control, three.
+
+**Void** unless the control leaves the opener or the joiner without payload in each of its three trials on loopback in N: otherwise the rig does not reproduce the defect. **Pass** if, on every relay and configuration, the fixed client's opener and joiner each export payload in every trial and log no refused FETCH. **Reported:** the payloads beside the control's.
+
+**Passthrough, void.** The control exported payload in every role of its six loopback trials (N and D), as the fixed client did in its twenty: its catalog carried the zero max age, but a passthrough export reads its multiplex without the catalog, so this lane cannot see the defect. The rig's refused-FETCH count also matched recovery lines that report no error. **Amended before the next run:** the media-aware chain #8465 reproduced on (`LANE=media`: `import ts`, `export ts --delay 1s`), and a refusal counted only on a joining FETCH that failed or was refused; the criteria above are otherwise unchanged.
+
+**Media-aware: pass.** The control's joiner exported nothing in every trial, on loopback and on both nodes, while its opener exported 1.74–1.99 MB; the fixed client's opener and joiner exported payload in all forty trials, with no refused FETCH:
+
+| Relay | Control joiners without payload | Fixed openers without payload | Fixed joiners without payload | Fixed joiner, 6 s |
+| --- | --- | --- | --- | --- |
+| loopback v0.3.7, N | 3 of 3 | 0 of 10 | 0 of 10 | 1.41–1.43 MB |
+| loopback v0.3.7, D | 3 of 3 | 0 of 10 | 0 of 10 | 1.40–1.42 MB |
+| node, one thread, v0.3.8 | 3 of 3 | 0 of 10 | 0 of 10 | 1.42–1.44 MB |
+| node, three threads, v0.3.8 | 3 of 3 | 0 of 10 | 0 of 10 | 1.41–1.42 MB |
+
+**A late joiner through moqx reads the catalog again on a `main` with the fix**, on both nodes' release; CDN-relay runs need no longer predate the zero max age.
+
 ## Corrections
 
 - **The ramp's in-flight delivery rule read output bytes.** We counted each subscriber's `wchar`, as F5 did. On the demultiplexed lane the export writes its constant rate in stuffing whatever arrives, so output held 100 % at 40 subscribers while the host received 83 % per subscriber; the demultiplexed ramp is graded from the host's received rate. `rchar`, tried next, reads zero, since a QUIC subscriber receives by `recvmsg`; the rig now counts each subscriber's socket in the firewall. Rule: a receiver that restores a constant rate cannot report delivery by what it writes ([method notes](method-notes.md) §2).

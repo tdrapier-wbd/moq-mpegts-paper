@@ -11,7 +11,8 @@
 #   published once; 4 s later the opener exports for 8 s; 2.5 s after it, a joiner for 6 s.
 #   Raw QUIC, moq-transport draft 18, loopback unless a node.
 # env: MOQ (bin dir holding moq), FIXTURE (the synthetic fixture, 20 s), PORT (15533),
-#   PREFIX (broadcast prefix, jt; a node takes moq-test)
+#   PREFIX (broadcast prefix, jt; a node takes moq-test), LANE (passthrough; or media:
+#   `import ts` and `export ts --delay 1s`, which read the catalog)
 # Appends to <out-dir>/trials.csv: release, config, trial, role, payload bytes, whether the
 # client logged its joining FETCH refused, and moqx's "Session not found" lines in the trial
 # (na on a node).
@@ -21,6 +22,15 @@ MOQ=${MOQ:?bin dir holding moq}
 FIXTURE=${FIXTURE:?the synthetic fixture}
 PORT=${PORT:-15533}
 PREFIX=${PREFIX:-jt}
+LANE=${LANE:-passthrough}
+case $LANE in
+passthrough) imp=(--passthrough) exp=(--passthrough) ;;
+media) imp=() exp=(--delay 1s) ;;
+*)
+	echo "LANE passthrough or media" >&2
+	exit 2
+	;;
+esac
 TO=/opt/homebrew/bin/timeout
 NODE=${MOQX#node:}
 [ "$NODE" = "$MOQX" ] && NODE=
@@ -82,19 +92,19 @@ EOF
 	url=moqt://127.0.0.1:$PORT/moq-relay
 	cli=(--connect-tls-insecure --connect "$url" --connect-version moq-transport-18 --log-level debug)
 fi
-refused() { grep -a -i -E 'fetch' "$1" | grep -a -c -i -E 'refus|error|not found|does not exist|no active subscribe'; }
+refused() { grep -a -c -i -E 'joining fetch failed|fetch (refused|rejected)' "$1"; }
 for k in $(seq 1 "$N"); do
 	b=$PREFIX/${REL//./}-$CFG-$k-$$
 	base=$(wc -l <"$xlog")
 	tsp -I file "$FIXTURE" -P regulate --pcr-synchronous -O file - 2>/dev/null |
-		"$MOQ/moq" "${cli[@]}" --broadcast "$b" import ts --passthrough >"logs/pub-$REL-$CFG-$k.log" 2>&1 &
+		"$MOQ/moq" "${cli[@]}" --broadcast "$b" import ts "${imp[@]+"${imp[@]}"}" >"logs/pub-$REL-$CFG-$k.log" 2>&1 &
 	pub=$!
 	sleep 4
-	"$TO" 8 "$MOQ/moq" "${cli[@]}" --broadcast "$b" export ts --passthrough \
+	"$TO" 8 "$MOQ/moq" "${cli[@]}" --broadcast "$b" export ts "${exp[@]}" \
 		>"out/open-$REL-$CFG-$k.ts" 2>"logs/open-$REL-$CFG-$k.log" &
 	op=$!
 	sleep 2.5
-	"$TO" 6 "$MOQ/moq" "${cli[@]}" --broadcast "$b" export ts --passthrough \
+	"$TO" 6 "$MOQ/moq" "${cli[@]}" --broadcast "$b" export ts "${exp[@]}" \
 		>"out/join-$REL-$CFG-$k.ts" 2>"logs/join-$REL-$CFG-$k.log" &
 	jn=$!
 	wait "$op" "$jn" 2>/dev/null
