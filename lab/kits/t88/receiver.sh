@@ -43,6 +43,9 @@ check() {
 	ok "architecture x86-64"
 	command -v systemctl >/dev/null || fail "systemd not found"
 	ok "systemd"
+	command -v tsp >/dev/null ||
+		fail "TSDuck not found (tsp): install it from your distribution or https://tsduck.io first"
+	ok "TSDuck $(tsp --version 2>&1 | grep -oE '[0-9]+\.[0-9]+-[0-9]+' | head -1)"
 	local have want
 	have=$(ldd --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+$')
 	want=$(manifest glibc_min)
@@ -59,16 +62,11 @@ check() {
 	ok "route to the output ${OUTPUT%:*}"
 	local err bytes
 	err=$(mktemp)
-	local sep='?' mode=()
+	local sep='?'
 	[[ $RELAY_URL == *\?* ]] && sep='&'
-	case ${MODE:-media-aware} in
-	media-aware) ;;
-	passthrough) mode=(--passthrough) ;;
-	*) fail "MODE must be media-aware or passthrough, not $MODE" ;;
-	esac
 	bytes=$(MOQ_CONNECT="$RELAY_URL${sep}jwt=$TOKEN" timeout 20 "$PKG/bin/moq" \
-		--connect-version "${PROTOCOL:-moq-lite-07-wip}" --connect-tls-fingerprint "$RELAY_FINGERPRINT" --broadcast "$BROADCAST" export ts --delay 2s \
-		${mode[@]+"${mode[@]}"} 2>"$err" | head -c 1880000 | wc -c)
+		--connect-version "${PROTOCOL:-moq-lite-07-wip}" --connect-tls-fingerprint "$RELAY_FINGERPRINT" --broadcast "$BROADCAST" export ts --passthrough --delay 2s \
+		2>"$err" | head -c 1880000 | wc -c)
 	if [ "$bytes" -lt 1880000 ]; then
 		local why="the relay did not answer within 20 s (network or firewall: outbound UDP to its port)"
 		grep -qiE 'fingerprint|certificate' "$err" && why="the relay's certificate does not match RELAY_FINGERPRINT"
@@ -113,7 +111,7 @@ place() {
 	local v
 	v=$(manifest version)
 	install -d -m 0755 "$OPT/$v"
-	install -m 0755 "$PKG/bin/moq" "$PKG/bin/mpegts-pacer" "$PKG/run.sh" "$PKG/receiver.sh" "$OPT/$v/"
+	install -m 0755 "$PKG/bin/moq" "$PKG/run.sh" "$PKG/receiver.sh" "$OPT/$v/"
 	install -m 0644 "$PKG/MANIFEST" "$PKG/README.md" "$OPT/$v/"
 	ln -sfn "$OPT/$v" "$OPT/current"
 	ln -sfn "$OPT/current/receiver.sh" "$LINK"
@@ -148,13 +146,11 @@ status() {
 	since=$(stat -c %Y "$UNIT" 2>/dev/null || echo 0)
 	s=$(systemctl show "$NAME" -p InvocationID --value 2>/dev/null)
 	[ -z "$s" ] || run=("_SYSTEMD_INVOCATION_ID=$s")
-	s=$(journalctl -u "$NAME" "${run[@]}" --since "@$since" -o cat -r 2>/dev/null | grep -m1 'mpegts-pacer: sample')
+	s=$(journalctl -u "$NAME" "${run[@]}" --since "@$since" -o cat -r 2>/dev/null | grep -m1 'bitrate_monitor:')
 	if [ -n "$s" ]; then
-		echo "  pacer, latest sample:"
-		tr ' ' '\n' <<<"$s" | grep -E '^(state|out|late_drops|underruns|stalls|muted|rejoins|media_rate_bps)=' |
-			sed 's/^/    /'
+		echo "  output, latest sample: ${s#*bitrate_monitor: }"
 	else
-		echo "  pacer: no sample yet (one every 10 s once media flows)"
+		echo "  output: no sample yet (one every 10 s once media flows)"
 	fi
 	echo "  warnings since installed or upgraded: $(warnings --since "@$since" | wc -l | tr -d ' '); latest of the running service:"
 	warnings "${run[@]}" --since "@$since" | tail -3 | cut -c1-200 | sed 's/^/    /'
@@ -162,7 +158,7 @@ status() {
 
 warnings() {
 	journalctl -u "$NAME" "$@" -o cat 2>/dev/null | sed -E 's/\x1b\[[0-9;]*m//g' |
-		{ grep -E 'WARN|ERROR|FAIL|STALL' || true; } | { grep -v 'moq_sock::bind' || true; }
+		{ grep -E 'WARN|ERROR|Error|FAIL|continuity:' || true; } | { grep -v 'moq_sock::bind' || true; }
 }
 
 upgrade() {

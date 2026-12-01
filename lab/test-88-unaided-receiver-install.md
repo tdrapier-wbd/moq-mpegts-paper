@@ -1,6 +1,6 @@
 # T88 — A receive stage a third party installs unaided
 
-**State: rehearsal 1 run and graded; not handed over.** Criteria 3, 4 and 5 pass as written, but it found two defects, in `status` and in the pair across the source's PCR wrap, so the rehearsal restarts on a package with both fixed. Criteria fixed below before anything is handed over. Nothing goes to the receiving site without the author's go-ahead and the site's agreement.
+**State: rehearsal 1 run and graded; not handed over.** Criteria 3, 4 and 5 passed as written on the paced package, but it found two defects, in `status` and in the pair across the source's PCR wrap. From 0.1.2 the package is the passthrough lane alone, sent by TSDuck with no pacer: one leg, so criterion 5 is withdrawn, and rehearsal 2 runs on it. Criteria fixed below before anything is handed over. Nothing goes to the receiving site without the author's go-ahead and the site's agreement.
 
 ## Objective
 
@@ -12,20 +12,20 @@ It tests the package and its instructions, not the transport: every part of the 
 
 - **Source:** two trial relays, one on each hand-off host, each with a certificate that persists across its restarts (a year's self-signed P-256, pinned by its SHA-256) and its own token key, fed by two imports of that host's copy of the contribution, media-aware (`ma`) and passthrough (`pt`), all at the build the package ships and, like the receivers, on moq-lite-07's draft, since moq-lite-06's exports log false skips ([T21](test-21-permanence-soak.md)) ([`trial-relay.sh`](kits/t88/trial-relay.sh)). Each receiver holds a subscribe token for one broadcast, carrying its own ID to revoke it by. The standing relay will not do: it generates its certificate at each start, and a generated one lasts 14 days, so a pinned fingerprint fails at its first restart; and a client of another build may refuse its catalog (current `main` refuses the standing one's). The token is delivered out of band.
 - **Receiver host:** the site's, Linux x86-64, any distribution he runs; a VM is allowed and recorded. Outbound UDP to the relay's port; no inbound port. Its clock disciplined by NTP or PTP, recorded.
-- **Output:** RTP, unicast or multicast, into a spare input of his probe and multiviewer. With no spare input it stands in for the media-aware feed for the window, which is then the comparison's lost arm and is recorded so.
-- **Comparison:** the media-aware lane the site already receives over SRT, whose chain is the same export and pacer on our secondary.
+- **Output:** UDP, unicast or multicast, into a spare input of his probe and multiviewer. With no spare input it stands in for the passthrough feed for the window, which is then the comparison's lost arm and is recorded so.
+- **Comparison:** the passthrough lane the site already receives over SRT, whose chain is the same export into the same TSDuck output on our secondary.
 
 ## The package
 
 [`lab/kits/t88/`](kits/t88/README.md), its page the instructions; `make-package.sh` builds the package from built binaries; placeholders for every address and credential.
 
-- `moq` at the trial relay's build and `mpegts-pacer` at its tagged release, with their checksums and the oldest glibc they accept (2.39 for builds on the hosts; a site on an older distribution needs a build for it).
-- An install script that checks its preconditions before changing anything and exits non-zero on the first failure: architecture, clock synchronised, the relay reachable and its certificate's fingerprint matching the one supplied, the token accepted for the broadcast, the output address reachable. It then installs one service, running as its own user, that restarts on exit and at boot: `moq export ts` into `mpegts-pacer --stream-clock` with the lane's rate and cushion, RTP out. `MODE=passthrough` exports the source's bytes instead; two receivers in that mode with the same rate and SSRC send identical RTP, an ST 2022-7 pair. A multicast output leaves on the route the host has for the group.
-- A `status` command: the service's state, its restarts, and the pacer's counters (output rate, stuffing, late drops, mutes).
+- `moq` at the trial relay's build, with its checksum and the oldest glibc it accepts (2.39 for builds on the hosts; a site on an older distribution needs a build for it). TSDuck is the host's, from its distribution or TSDuck's packages.
+- An install script that checks its preconditions before changing anything and exits non-zero on the first failure: architecture, clock synchronised, the relay reachable and its certificate's fingerprint matching the one supplied, the token accepted for the broadcast, the output address reachable, TSDuck present. It then installs one service, running as its own user, that restarts on exit and at boot: `moq export ts --passthrough`, the source's bytes on its own PCR, into `tsp -O ip`, seven packets a datagram, as on the passthrough lane. A multicast output leaves on the route the host has for the group.
+- A `status` command: the service's state, its restarts, the output rate every 10 s and the warnings since install, TSDuck's continuity reports among them.
 - `upgrade` from a second package version, and `uninstall`, which leaves nothing behind.
 - One page of instructions: what it needs, the three values he supplies (relay address and fingerprint, token, output address), the commands, what `status` should read, and what to send us if it does not.
 
-**Checked before the rehearsal**, on current `main` and the pacer's 0.1.1: on loopback, `run.sh` against a relay holding a year-long self-signed certificate, pinned by its SHA-256, sent the recorded contribution as RTP at the set 11.0 Mb/s, 365,702 packets in 50 s with no continuity error; the pacer dropped 156 late packets in its first 10 s and none after, and the token appeared in no log. On a Linux host, the package builds and `check` passes every step to the relay, then refuses a malformed fingerprint and an unreachable relay, each with its reason.
+**Checked before rehearsal 2**, on 0.1.2 at the trial relay's build, on a hand-off host: `check` passes every step against its trial relay; 60 s of `run.sh` sent `pt` at 25.0 Mb/s with no continuity error at the sender, and a listener on loopback lost 58 packets in the first 0.06 s and none after, its PCR jitter under 1 ms. The paced package before it passed the same checks on loopback, and `check` refuses a malformed fingerprint and an unreachable relay, each with its reason.
 
 ## Procedure
 
@@ -42,7 +42,7 @@ It tests the package and its instructions, not the transport: every part of the 
 2. **As good as the lane beside it.** Over the 24 h on his probe: no more TR 101 290 priority 1 errors than the comparison lane, outside those both show in the same minute (the source's); no video or audio loss alarm on it that the comparison does not show in the same minute.
 3. **Unattended.** No action by him from the first picture to the upgrade; after the relay restart it resumes on its own within 30 s, by `status` and his alarm log.
 4. **Upgrade and removal.** Both done from the page with no answer classed _instructions defect_; after `uninstall` no unit, user, file or listening socket of the package remains.
-5. **A pair (the rehearsal's, and the site's 2022-7 trial).** Two receivers in passthrough, each from its own relay, send identical RTP: over the 24 h no slot both carried differs, and through each relay's restart the merge misses no slot, the restarted leg back within 30 s.
+5. **A pair (rehearsal 1 only: from 0.1.2 the package sends one leg).** Two receivers in passthrough, each from its own relay, send identical RTP: over the 24 h no slot both carried differs, and through each relay's restart the merge misses no slot, the restarted leg back within 30 s.
 
 ## Rehearsal 1
 
