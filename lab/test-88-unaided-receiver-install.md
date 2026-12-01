@@ -1,6 +1,6 @@
 # T88 — A receive stage a third party installs unaided
 
-**State: the rehearsal is running (step 0), a 2022-7 pair of receivers on two trial relays; not handed over.** Criteria fixed below before anything is handed over. Nothing goes to the receiving site without the author's go-ahead and the site's agreement.
+**State: rehearsal 1 run and graded; not handed over.** Criteria 3, 4 and 5 pass as written, but it found two defects, in `status` and in the pair across the source's PCR wrap, so the rehearsal restarts on a package with both fixed. Criteria fixed below before anything is handed over. Nothing goes to the receiving site without the author's go-ahead and the site's agreement.
 
 ## Objective
 
@@ -25,7 +25,7 @@ It tests the package and its instructions, not the transport: every part of the 
 - `upgrade` from a second package version, and `uninstall`, which leaves nothing behind.
 - One page of instructions: what it needs, the three values he supplies (relay address and fingerprint, token, output address), the commands, what `status` should read, and what to send us if it does not.
 
-**Checked before the rehearsal**, on current `main` and the pacer's 0.1.1: on loopback, `run.sh` against a relay holding a year-long self-signed certificate, pinned by its SHA-256, sent the recorded contribution as RTP at the set 11.0 Mb/s, 365,702 packets in 50 s with no continuity error; the pacer dropped 156 late packets in its first 10 s and none after, and the token appeared in no log. On a Linux host, the package builds and `check` passes every step to the relay, then refuses a malformed fingerprint and an unreachable relay, each with its reason. **Rehearsal, so far:** on two hosts that had never run the package, one per trial relay, in passthrough, each installed from the page in 18 s from unpacking, every check passing, and `uninstall` left no unit, user, file, link or socket; from the first minute both legs ran, no slot carried by both differed and none was missing from both ([`t88-pair-grade.py`](scripts/t88-pair-grade.py), counters only). The rehearsal found three faults in `status`, fixed in both versions before the run: it printed the journal's colour codes and harmless UDP-buffer warnings, reported the warnings of a previous installation, and exited non-zero when it had none to report, so that a good `install` looked failed.
+**Checked before the rehearsal**, on current `main` and the pacer's 0.1.1: on loopback, `run.sh` against a relay holding a year-long self-signed certificate, pinned by its SHA-256, sent the recorded contribution as RTP at the set 11.0 Mb/s, 365,702 packets in 50 s with no continuity error; the pacer dropped 156 late packets in its first 10 s and none after, and the token appeared in no log. On a Linux host, the package builds and `check` passes every step to the relay, then refuses a malformed fingerprint and an unreachable relay, each with its reason.
 
 ## Procedure
 
@@ -44,9 +44,19 @@ It tests the package and its instructions, not the transport: every part of the 
 4. **Upgrade and removal.** Both done from the page with no answer classed _instructions defect_; after `uninstall` no unit, user, file or listening socket of the package remains.
 5. **A pair (the rehearsal's, and the site's 2022-7 trial).** Two receivers in passthrough, each from its own relay, send identical RTP: over the 24 h no slot both carried differs, and through each relay's restart the merge misses no slot, the restarted leg back within 30 s.
 
+## Rehearsal 1
+
+Two hosts that had never run the package, one per trial relay, in passthrough at 26 Mb/s, from 11-30 15:16Z for 24.6 h, the pair graded on one of them by [`t88-pair-grade.py`](scripts/t88-pair-grade.py) (counters only). Each installed from the page in 18 s from unpacking, every check passing. Three faults in `status` were found and fixed in both versions before the run: it printed the journal's colour codes and harmless UDP-buffer warnings, reported a previous installation's warnings, and exited non-zero with none to report.
+
+- **Criterion 3, pass.** Each relay restart (a 10 s drain, then a new process) ended that host's export about 2 s in. The unit restarted on its own twice: the first came up while the relay still drained and failed when it stopped, the second held. Each leg was out about 17 s (41,328 and 42,768 slots). Neither pacer stalled, muted or underran.
+- **Criterion 5, pass.** Of 218.3 M slots, none that both legs carried differed and none was missing from both; through each restart the other leg carried every slot. Once, the grader lacked 75 slots the quaternary's pacer had sent, which the other leg carried.
+- **Criterion 4, pass.** `upgrade` to the second version from the page, on each host 60 s apart, kept the settings and was live within 3 s; `uninstall` left no unit, user, file or socket, by its own check and by ours.
+- **Defect, `status`.** Its warnings "since installed" read only the journal's last 2,000 lines, about 5.5 h of pacer samples: at the end it listed none of 16, and after an upgrade it lists the old process's shutdown as the new one's.
+- **Defect, the pair across a PCR wrap.** The source's PCR wrapped at about 05:44Z, after both legs' last restarts. A stream-clocked pacer keeps its slot index monotonic by adding one wrap's slots (1,649,957,885 at 26 Mb/s) at each wrap it passes, and a leg started after the wrap adds none; that span is 2 slots off a whole datagram and 40,813 off in sequence number. After the first upgrade the restarted leg differed from its partner on all 137,024 slots both carried in the next minute, and in the minute of the upgrade 11,953 slots were missing from both; once the second leg was upgraded the two agreed again. The relay restarts escaped it only because both came before the wrap. **On a 2022-7 pair, a leg restarted alone after a wrap stops merging with its partner until that partner restarts too**: in the site's 72 h trial, at the first such restart. The fix is the pacer's.
+
 ## Limits, stated in advance
 
 - **One site, one engineer, one feed.** He knows the campaign and has watched every lane for weeks, which flatters criterion 1; a pass is evidence for an informed operator, not a naive client.
 - **No enrolment.** The token and fingerprint are handed over by email, not exchanged for a one-time code as §2.3 designs; nothing here tests the control plane, its revocation or a credential bound to the installation.
 - **His probe is the instrument.** We capture nothing at his end, so a P1 count is as his probe defines it, and arrival measures carry his network.
-- **24 h** sees no 26.51 h PCR wrap and no week's accretion; [T21](test-21-permanence-soak.md) holds both for our own chains.
+- **24 h** sees no week's accretion, and crosses the source's 26.51 h PCR wrap only by chance; [T21](test-21-permanence-soak.md) holds both for our own chains.

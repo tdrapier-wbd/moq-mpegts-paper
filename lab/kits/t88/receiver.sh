@@ -144,9 +144,11 @@ status() {
 	echo "$NAME ${v:-not installed}"
 	systemctl show "$NAME" -p ActiveState -p SubState -p NRestarts -p ActiveEnterTimestamp 2>/dev/null |
 		sed 's/^/  /'
-	local s since
+	local s since run=()
 	since=$(stat -c %Y "$UNIT" 2>/dev/null || echo 0)
-	s=$(journalctl -u "$NAME" --since "@$since" -o cat -n 2000 2>/dev/null | { grep 'mpegts-pacer: sample' || true; } | tail -1)
+	s=$(systemctl show "$NAME" -p InvocationID --value 2>/dev/null)
+	[ -z "$s" ] || run=("_SYSTEMD_INVOCATION_ID=$s")
+	s=$(journalctl -u "$NAME" "${run[@]}" --since "@$since" -o cat -r 2>/dev/null | grep -m1 'mpegts-pacer: sample')
 	if [ -n "$s" ]; then
 		echo "  pacer, latest sample:"
 		tr ' ' '\n' <<<"$s" | grep -E '^(state|out|late_drops|underruns|stalls|muted|rejoins|media_rate_bps)=' |
@@ -154,10 +156,13 @@ status() {
 	else
 		echo "  pacer: no sample yet (one every 10 s once media flows)"
 	fi
-	echo "  last warnings since installed:"
-	journalctl -u "$NAME" --since "@$since" -o cat -n 2000 2>/dev/null | sed -E 's/\x1b\[[0-9;]*m//g' |
-		{ grep -E 'WARN|ERROR|FAIL|STALL' || true; } | { grep -v 'moq_sock::bind' || true; } |
-		tail -3 | cut -c1-200 | sed 's/^/    /'
+	echo "  warnings since installed or upgraded: $(warnings --since "@$since" | wc -l | tr -d ' '); latest of the running service:"
+	warnings "${run[@]}" --since "@$since" | tail -3 | cut -c1-200 | sed 's/^/    /'
+}
+
+warnings() {
+	journalctl -u "$NAME" "$@" -o cat 2>/dev/null | sed -E 's/\x1b\[[0-9;]*m//g' |
+		{ grep -E 'WARN|ERROR|FAIL|STALL' || true; } | { grep -v 'moq_sock::bind' || true; }
 }
 
 upgrade() {
