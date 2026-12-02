@@ -65,6 +65,13 @@ Over 30.5 h unattended the grader counted 1,824.8 M packets, no sync loss, and 3
 - **Defect, TSDuck's version check.** At each start `tsp` checks GitHub for a newer TSDuck in a background thread. Under the unit's `ProtectHome` the check cannot read its certificate file, and the journal shows `*** Internal error, thread aborted: filesystem error: status: Permission denied [/home/moq-receiver/.tscacert.pem]` a second after every start, at install and again at the restart. The output was unaffected and `status` filters the line out, but the journal the page asks him to send shows it, and without the sandbox the same check calls out from his host ("new TSDuck version 3.45-4798 is available"). The kit's `run.sh` now sets `TSDUCK_NO_VERSION_CHECK=1`; checked on the same host, `tsp` then neither calls out nor writes anything.
 - **Not rehearsed:** the page's TSDuck install, which was already on the host.
 
+## Rehearsal 3
+
+On 0.1.4 (`moq` at `181116521b`, `run.sh` turning off TSDuck's version check), a host launched for it from the stock Ubuntu 24.04 image, whose glibc 2.39 is the oldest the package accepts, with a public address of its own, its output to the same grader, from 12-02 23:25Z. The relay restarts at 06:00Z; the upgrade to 0.1.5 and `uninstall` follow the 24 h.
+
+- **TSDuck from the page:** Ubuntu 24.04 does not package it, so "from your distribution" fails there and the page's other route, tsduck.io, leads to its release `.deb`, installed in 4 s. The page names both routes, so this is not a defect, but before the handover it should say which distributions package TSDuck.
+- **Install:** 20 s from unpacking, every check passing. The first full minute carried 997,331 packets with no continuity error and no silence over 2.9 ms; the journal holds no line from TSDuck's version check.
+
 ## Limits, stated in advance
 
 - **One site, one engineer, one feed.** He knows the campaign and has watched every lane for weeks, which flatters criterion 1; a pass is evidence for an informed operator, not a naive client.
