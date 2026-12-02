@@ -14,6 +14,9 @@ RELAY_FINGERPRINT=$(tr -d ':' <<<"$RELAY_FINGERPRINT" | tr 'A-F' 'a-f')
 sep='?'
 [[ $RELAY_URL == *\?* ]] && sep='&'
 export MOQ_CONNECT="$RELAY_URL${sep}jwt=$TOKEN"
+# Otherwise tsp checks GitHub for a newer TSDuck at each start, an outbound call the receiver has no
+# use for, and under the unit's ProtectHome the check aborts with "Internal error" in the journal.
+export TSDUCK_NO_VERSION_CHECK=1
 
 "$LIB/moq" --connect-version "$PROTOCOL" --connect-tls-fingerprint "$RELAY_FINGERPRINT" \
 	--broadcast "$BROADCAST" export ts --passthrough --delay "$DELAY" |

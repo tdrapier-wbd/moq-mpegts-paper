@@ -266,7 +266,7 @@ Across a 117 ms path's blackouts, `moq-relay` reset a subscriber's groups `Old` 
 
 ### The media-aware export drops a field-coded feed's pictures — reported, fixed; residue reported
 
-Since [#8638](https://github.com/moq-dev/moq/pull/8638) `export ts` on moq-lite-06 drops every open-GOP leading picture, a fifth of the feed's, and logs a skip at every group. Bisected ([T83](test-83-mixed-plane-pair.md) Part D), reported as [#9081](https://github.com/moq-dev/moq/issues/9081), [diagnosed](https://github.com/moq-dev/moq/issues/9081#issuecomment-7043675627) by test: lite-07 and moq-transport are clean. Luke's fix, [#9378](https://github.com/moq-dev/moq/pull/9378), merged, covers video and MP2. **Residue:** tracks without frame durations (passthrough, verbatim) still log false skips on lite-06, none on lite-07 ([T21](test-21-permanence-soak.md)); reported as [#10014](https://github.com/moq-dev/moq/issues/10014).
+Since [#8638](https://github.com/moq-dev/moq/pull/8638) `export ts` on moq-lite-06 drops every open-GOP leading picture, a fifth of the feed's, and logs a skip at every group. Bisected ([T83](test-83-mixed-plane-pair.md) Part D), reported as [#9081](https://github.com/moq-dev/moq/issues/9081), [diagnosed](https://github.com/moq-dev/moq/issues/9081#issuecomment-7043675627) by test: lite-07 and moq-transport are clean. Luke's fix, [#9378](https://github.com/moq-dev/moq/pull/9378), merged, covers video and MP2. **Residue:** tracks without frame durations (passthrough, verbatim) still log false skips on lite-06, none on lite-07 ([T21](test-21-permanence-soak.md)); reported as [#10014](https://github.com/moq-dev/moq/issues/10014). The maintainer dropped silencing them, which lite-07 as default ends; the verbatim tracks' false gaps await triage.
 
 ### What a receiving site's analysers flag on the exports — reported, two fixed
 
@@ -596,11 +596,11 @@ Eleven issues, [#24](https://github.com/mondain/msfts/issues/24)–[#34](https:/
 
 **"Just always pad" was corrected on substance.** Padding to a declared rate makes the _total_ bitrate correct without making byte _positions_ correct, and a receiver that clocks on packet arrival grades the positions. The measurements that size it went to [#3925](https://github.com/moq-dev/moq/issues/3925).
 
-**PCR needs clarifying rather than contesting.** Transmitting PCR is not what recovers a decoder's clock, and the egress here re-synthesises it on its own grid ([T19](test-19-pcr-grid-verification.md)), on which the IRD-facing case depends. The reply endorsed delivery-schedule conformance where the subscriber hands packets to its receiver, without stating that we regenerate rather than transmit PCR.
+**PCR needs clarifying rather than contesting.** Transmitting PCR is not what recovers a decoder's clock, and the egress here re-synthesises it on its own grid ([T19](test-19-pcr-grid-verification.md)), on which the IRD-facing case depends.
 
 **Group alignment is settled for us in the optional formulation** ([#31](https://github.com/mondain/msfts/issues/31)). Our one reply, after [#35](https://github.com/mondain/msfts/pull/35) published, reported four of six points resolved, with the payload unit (filtered 188-octet packets against access units) left with the editor at #33.
 
-**State.** Closed by [#10124](https://github.com/moq-dev/moq/pull/10124), planning quest `m2/ts-passthrough-msfts`: raw 188-byte passthrough under MSF `mpeg2ts` packaging, before 0.22.0.
+**State.** Closed by [#10124](https://github.com/moq-dev/moq/pull/10124)'s quest, merged as [#10304](https://github.com/moq-dev/moq/pull/10304): raw 188-byte passthrough under MSF `mpeg2ts` packaging, from 0.22.0.
 
 ### The maintainer's objection to the round, and why the volume half of it is right
 

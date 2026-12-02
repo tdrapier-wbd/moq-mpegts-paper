@@ -1,6 +1,6 @@
 # T88 — A receive stage a third party installs unaided
 
-**State: rehearsal 1 run and graded; not handed over.** Criteria 3, 4 and 5 passed as written on the paced package, but it found two defects, in `status` and in the pair across the source's PCR wrap. From 0.1.2 the package is the passthrough lane alone, sent by TSDuck with no pacer: one leg, so criterion 5 is withdrawn, and rehearsal 2 runs on it. Criteria fixed below before anything is handed over. Nothing goes to the receiving site without the author's go-ahead and the site's agreement.
+**State: rehearsals 1 and 2 run and graded; not handed over.** Rehearsal 1 passed criteria 3, 4 and 5 on the paced package but found two defects, in `status` and in the pair across the source's PCR wrap. From 0.1.2 the package is the passthrough lane alone, sent by TSDuck with no pacer: one leg, so criterion 5 is withdrawn. Rehearsal 2 passed criteria 3 and 4 and found one defect, TSDuck's version check, fixed in the kit; the rehearsal restarts on a package carrying the fix. Criteria fixed below before anything is handed over. Nothing goes to the receiving site without the author's go-ahead and the site's agreement.
 
 ## Objective
 
@@ -57,6 +57,13 @@ Two hosts that had never run the package, one per trial relay, in passthrough at
 ## Rehearsal 2
 
 On 0.1.2 (`moq` at `181116521b`, the trial relays moved to the same build), one host that ran rehearsal 1's package and removed it, TSDuck already installed, its output to a grader on the same host ([`t88-single-grade.py`](scripts/t88-single-grade.py): per minute, datagrams, continuity errors and the longest silence; checked against TSDuck's own continuity count on injected loss), from 12-01 16:37Z. The relay restarts at 23:00Z; the upgrade to 0.1.3 and `uninstall` follow the 24 h. Installed from the page in 20 s from unpacking, every check passing; its first minute carried 872,735 packets with no continuity error and no silence over 4.9 ms.
+
+Over 30.5 h unattended the grader counted 1,824.8 M packets, no sync loss, and 30 continuity errors in three events: the relay's restart, and two bursts, of 8 and 12 errors with no silence over 42 ms, that TSDuck's own continuity check counted before sending. Both bursts are the source's: at the same seconds the standing publisher, on the same host as the trial relay, counted continuity errors in the stream it received while SRT recovered every packet, and the passthrough lane on the other host skipped media.
+
+- **Criterion 3, pass.** The relay's restart ended the export 2 s in; the unit restarted on its own once, 2 s later, and the output came back after a 12.8 s silence. `status` afterwards: active, one restart.
+- **Criterion 4, pass.** `upgrade` to 0.1.3 from the page kept the settings and was running within 2 s, and `status` 40 s later showed media; the output was silent for 1.6 s. `uninstall` left no unit, user, group, file, socket or process, by its own check and by ours.
+- **Defect, TSDuck's version check.** At each start `tsp` checks GitHub for a newer TSDuck in a background thread. Under the unit's `ProtectHome` the check cannot read its certificate file, and the journal shows `*** Internal error, thread aborted: filesystem error: status: Permission denied [/home/moq-receiver/.tscacert.pem]` a second after every start, at install and again at the restart. The output was unaffected and `status` filters the line out, but the journal the page asks him to send shows it, and without the sandbox the same check calls out from his host ("new TSDuck version 3.45-4798 is available"). The kit's `run.sh` now sets `TSDUCK_NO_VERSION_CHECK=1`; checked on the same host, `tsp` then neither calls out nor writes anything.
+- **Not rehearsed:** the page's TSDuck install, which was already on the host.
 
 ## Limits, stated in advance
 
