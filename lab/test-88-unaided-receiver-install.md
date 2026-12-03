@@ -71,6 +71,7 @@ On 0.1.4 (`moq` at `181116521b`, `run.sh` turning off TSDuck's version check), a
 
 - **TSDuck from the page:** Ubuntu 24.04 does not package it, so "from your distribution" fails there and the page's other route, tsduck.io, leads to its release `.deb`, installed in 4 s. The page names both routes, so this is not a defect, but before the handover it should say which distributions package TSDuck.
 - **Install:** 20 s from unpacking, every check passing. The first full minute carried 997,331 packets with no continuity error and no silence over 2.9 ms; the journal holds no line from TSDuck's version check.
+- **Unattended, to 09:32Z:** the relay's restart at 06:00Z cost one silence of 13.5 s and 11 continuity errors, the unit exiting once and back 2 s later. At 06:41:10Z the host's daily unattended upgrade restarted the unit, as Ubuntu's `needrestart` does by default once a library it uses changes (`libnghttp2`, which `tsp` links): 2.1 s of silence and 8 continuity errors at an hour nobody chose. At the site that is a loss alarm the comparison lane does not show (criterion 2), and the page says nothing of it. The source's two clock steps (01:17Z and 01:28Z) cost 10 errors and under 0.33 s each.
 
 ## Limits, stated in advance
 

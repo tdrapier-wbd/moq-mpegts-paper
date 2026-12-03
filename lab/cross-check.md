@@ -1,6 +1,6 @@
 # Cross-check: `moq-dev` and `moq2ts`
 
-**State: what is outstanding between the two implementations. Two properties are open, both asked of `moq2ts` and gated on its side; four answered differences still stand, each with a next step; MSFTS carriage divides them both ways.**
+**State: what is outstanding between the two implementations. Three properties are open, all asked of `moq2ts` and gated on its side; four answered differences still stand, each with a next step; MSFTS carriage divides them both ways.**
 
 `moq-dev` and OpenMOQ's `moq2ts` both carry MPEG-TS over MoQ. `moq-dev` does it in Rust, on `moq-lite` and MoQT, with its own catalog beside MSF. `moq2ts` does it in C++, publishing on `moqxr` and receiving on `moq5`, on MoQT under MSF and MSFTS. A defect found or fixed in one is a hypothesis about the other. This file holds only what is outstanding: each such question still unanswered, and each answered difference that still stands, with its evidence and what follows. Whether the two exchange media is interop, which is [T11](test-11-interop.md)'s.
 
@@ -26,6 +26,7 @@
 | --- | --- | --- | --- | --- |
 | [#8382](https://github.com/moq-dev/moq/issues/8382) (fix [#8442](https://github.com/moq-dev/moq/pull/8442), merged) | A client resumed after a stop longer than its idle timeout waits for the relay's stateless reset, its RTT sample stretched by the stop ([T82](test-82-slow-unresponsive-subscribers.md)) | Unknown for the receiver, on `moq5` and picoquic | open | test, gated on a `moq5` build: the receiver is not packaged |
 | [#8831](https://github.com/moq-dev/moq/pull/8831) (merged) | An SRT source that reconnects replaces the stale broadcast only once the new connection has declared tracks, and one that ends before declaring a track announces nothing | Not yet built: [#61](https://github.com/openmoq/moq2ts/pull/61)'s `--per-program`, open, ends the track at a PAT change and waits for the program | open | read #61's announce timing once it merges |
+| [#10433](https://github.com/moq-dev/moq/pull/10433) (merged) | A PCR step of hours with no discontinuity indicator, either way, as the live contribution makes every few days, or a changed PAT or PMT: the import carries on, and reads a source switch only where the clock and matched timestamps corroborate it | Unknown | open | read `moq2ts`'s import for an unflagged PCR step and a PAT change at a named commit; then [T83](test-83-mixed-plane-pair.md) Part F's step stimuli through it |
 | [#8384](https://github.com/moq-dev/moq/issues/8384) (closed) | After its own reconnect, a subscriber cannot tell the publisher unchanged on a wire with no publisher instance ([T82](test-82-slow-unresponsive-subscribers.md) Part F) | MoQT carries no instance. What a receiver has instead is MSF -01 §6.1's rising Group IDs, which [#46](https://github.com/openmoq/moq2ts/issues/46) shows the catalog track does not yet keep | code | after #46: whether the receiver reconnects at all |
 
 ## Both ways
