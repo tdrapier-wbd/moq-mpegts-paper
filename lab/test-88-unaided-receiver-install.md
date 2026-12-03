@@ -1,6 +1,6 @@
 # T88 — A receive stage a third party installs unaided
 
-**State: rehearsals 1 and 2 run and graded; not handed over.** Rehearsal 1 passed criteria 3, 4 and 5 on the paced package but found two defects, in `status` and in the pair across the source's PCR wrap. From 0.1.2 the package is the passthrough lane alone, sent by TSDuck with no pacer: one leg, so criterion 5 is withdrawn. Rehearsal 2 passed criteria 3 and 4 and found one defect, TSDuck's version check, fixed in the kit; the rehearsal restarts on a package carrying the fix. Criteria fixed below before anything is handed over. Nothing goes to the receiving site without the author's go-ahead and the site's agreement.
+**State: rehearsals 1–3 run, 1 and 2 graded; rehearsal 4 running; not handed over.** Rehearsal 1 passed criteria 3, 4 and 5 on the paced package but found two defects, in `status` and in the pair across the source's PCR wrap. From 0.1.2 the package is the passthrough lane alone, sent by TSDuck with no pacer: one leg, so criterion 5 is withdrawn. Rehearsal 2 passed criteria 3 and 4 and found one defect, TSDuck's version check; rehearsal 3 found another, the host's automatic updates restarting the service. Each is fixed in the kit, and the rehearsal restarted on a package carrying the fix. Criteria fixed below before anything is handed over. Nothing goes to the receiving site without the author's go-ahead and the site's agreement.
 
 ## Objective
 
@@ -67,11 +67,18 @@ Over 30.5 h unattended the grader counted 1,824.8 M packets, no sync loss, and 3
 
 ## Rehearsal 3
 
-On 0.1.4 (`moq` at `181116521b`, `run.sh` turning off TSDuck's version check), a host launched for it from the stock Ubuntu 24.04 image, whose glibc 2.39 is the oldest the package accepts, with a public address of its own, its output to the same grader, from 12-02 23:25Z. The relay restarts at 06:00Z; the upgrade to 0.1.5 and `uninstall` follow the 24 h.
+On 0.1.4 (`moq` at `181116521b`, `run.sh` turning off TSDuck's version check), a host launched for it from the stock Ubuntu 24.04 image, whose glibc 2.39 is the oldest the package accepts, with a public address of its own, its output to the same grader, from 12-02 23:25Z. The relay restarted at 06:00Z.
 
 - **TSDuck from the page:** Ubuntu 24.04 does not package it, so "from your distribution" fails there and the page's other route, tsduck.io, leads to its release `.deb`, installed in 4 s. The page names both routes, so this is not a defect, but before the handover it should say which distributions package TSDuck.
 - **Install:** 20 s from unpacking, every check passing. The first full minute carried 997,331 packets with no continuity error and no silence over 2.9 ms; the journal holds no line from TSDuck's version check.
 - **Unattended, to 09:32Z:** the relay's restart at 06:00Z cost one silence of 13.5 s and 11 continuity errors, the unit exiting once and back 2 s later. At 06:41:10Z the host's daily unattended upgrade restarted the unit, as Ubuntu's `needrestart` does by default once a library it uses changes (`libnghttp2`, which `tsp` links): 2.1 s of silence and 8 continuity errors at an hour nobody chose. At the site that is a loss alarm the comparison lane does not show (criterion 2), and the page says nothing of it. The source's two clock steps (01:17Z and 01:28Z) cost 10 errors and under 0.33 s each.
+- **Ended at 09:49Z on that defect.** From 0.1.6, `install` and `upgrade` tell `needrestart` to leave the unit running, `uninstall` removes the rule, `status` reports libraries replaced under the running service, and the page says to restart it in a maintenance window. On this host, after upgrading to 0.1.6 and replacing `libnghttp2` under the running `tsp`, `needrestart` in its automatic mode deferred the unit's restart and left it running; without the rule it listed the unit for restart. `uninstall` left nothing.
+
+## Rehearsal 4
+
+On 0.1.6 (`moq` at `181116521b`), a second host from the same stock image, the same grader, from 12-03 09:53Z; the relay restarts at 12-04 02:00Z, the host's daily upgrade runs between 06:00Z and 07:00Z, and the upgrade to 0.1.7 and `uninstall` follow the 24 h.
+
+- **Install:** TSDuck through the page's second route (no distribution candidate, 11 s; the tsduck.io `.deb`, 6 s); then 21 s from unpacking, every check passing and the restart rule placed. The first full minute carried 997,338 packets with no continuity error and no silence over 2.6 ms.
 
 ## Limits, stated in advance
 

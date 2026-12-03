@@ -11,6 +11,7 @@ set -uo pipefail
 PKG=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 NAME=moq-receiver
 OPT=/opt/$NAME ETC=/etc/$NAME UNIT=/etc/systemd/system/$NAME.service LINK=/usr/local/sbin/$NAME
+NR=/etc/needrestart/conf.d/$NAME.conf
 REQUIRED=(RELAY_URL RELAY_FINGERPRINT TOKEN BROADCAST OUTPUT)
 
 ok() { printf '  ok    %s\n' "$*"; }
@@ -118,6 +119,28 @@ place() {
 	ok "version $v in $OPT/$v"
 }
 
+# Ubuntu's and Debian's needrestart restarts services after the host's automatic updates, by default.
+hold_restarts() {
+	[ -d /etc/needrestart ] || return 0
+	install -d -m 0755 "${NR%/*}"
+	cat >"$NR" <<EOF
+# $NAME: a restart costs seconds of output, so its operator restarts it, in a maintenance window.
+\$nrconf{override_rc}{qr(^$NAME\\.service\$)} = 0;
+EOF
+	ok "host updates leave the service running ($NR)"
+}
+
+# A process still mapping a library an update has replaced.
+stale() {
+	local cg p
+	cg=$(systemctl show "$NAME" -p ControlGroup --value 2>/dev/null)
+	[ -n "$cg" ] && [ -r "/sys/fs/cgroup$cg/cgroup.procs" ] || return 1
+	while read -r p; do
+		grep -qsE '\.so[^ ]* \(deleted\)$' "/proc/$p/maps" && return 0
+	done <"/sys/fs/cgroup$cg/cgroup.procs"
+	return 1
+}
+
 install_() {
 	need_root
 	[ -e "$UNIT" ] && fail "already installed; use upgrade, or uninstall first"
@@ -129,6 +152,7 @@ install_() {
 	install -d -m 0700 "$ETC"
 	install -m 0600 "$1" "$ETC/receiver.env"
 	ok "settings in $ETC/receiver.env, readable by root only"
+	hold_restarts
 	unit >"$UNIT"
 	systemctl daemon-reload && systemctl enable --now "$NAME" >/dev/null 2>&1 || fail "the service did not start"
 	ok "service $NAME enabled and started"
@@ -152,6 +176,7 @@ status() {
 	else
 		echo "  output: no sample yet (one every 10 s once media flows)"
 	fi
+	stale && echo "  libraries updated since it started: restart it in a maintenance window (sudo systemctl restart $NAME)"
 	echo "  warnings since installed or upgraded: $(warnings --since "@$since" | wc -l | tr -d ' '); latest of the running service:"
 	warnings "${run[@]}" --since "@$since" | tail -3 | cut -c1-200 | sed 's/^/    /'
 }
@@ -170,6 +195,7 @@ upgrade() {
 	check "$ETC/receiver.env" || exit 1
 	echo "Upgrading:"
 	place
+	hold_restarts
 	unit >"$UNIT"
 	systemctl daemon-reload && systemctl restart "$NAME" || fail "the service did not restart"
 	ok "service restarted on $(manifest version)"
@@ -180,12 +206,12 @@ upgrade() {
 uninstall() {
 	need_root
 	systemctl disable --now "$NAME" >/dev/null 2>&1
-	rm -f "$UNIT" "$LINK"
+	rm -f "$UNIT" "$LINK" "$NR"
 	systemctl daemon-reload
 	rm -rf "$OPT" "$ETC"
 	id "$NAME" >/dev/null 2>&1 && userdel "$NAME"
 	local left=()
-	for p in "$UNIT" "$LINK" "$OPT" "$ETC"; do [ -e "$p" ] && left+=("$p"); done
+	for p in "$UNIT" "$LINK" "$NR" "$OPT" "$ETC"; do [ -e "$p" ] && left+=("$p"); done
 	id "$NAME" >/dev/null 2>&1 && left+=("user $NAME")
 	pgrep -f "$OPT/" >/dev/null && left+=("a running process from $OPT")
 	[ ${#left[@]} = 0 ] || fail "left behind: ${left[*]}"

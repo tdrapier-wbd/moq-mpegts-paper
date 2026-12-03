@@ -41,6 +41,14 @@ sudo moq-receiver status
 
 Healthy reads `ActiveState=active` and an output sample whose `TS bitrate` is near the source's rate (the sender gives it), one every 10 s. `NRestarts` counts the service's restarts. If the sender's relay is restarted or the network drops for a moment, the service recovers by itself within about 30 s, and `NRestarts` may go up by one or two. The warnings `status` lists include TSDuck's continuity reports: a few at a restart are expected; a steady stream means packets are arriving later than the service's delay. The journal's warnings about UDP buffer sizes are harmless at this rate, and `status` leaves them out.
 
+## Host updates
+
+Your host's automatic updates leave the service running, since a restart costs a few seconds of output: where the host has `needrestart` (Ubuntu's and Debian's default), the package tells it not to restart `moq-receiver`. Once an update has replaced a library the service uses, `status` says so; restart it in your next maintenance window:
+
+```bash
+sudo systemctl restart moq-receiver
+```
+
 ## Upgrade and remove
 
 To upgrade, unpack the new package and run its own copy (your settings are kept):
