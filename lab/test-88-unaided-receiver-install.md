@@ -1,6 +1,6 @@
 # T88 — A receive stage a third party installs unaided
 
-**State: rehearsals 1–3 run, 1 and 2 graded; rehearsal 4 running; not handed over.** Rehearsal 1 passed criteria 3, 4 and 5 on the paced package but found two defects, in `status` and in the pair across the source's PCR wrap. From 0.1.2 the package is the passthrough lane alone, sent by TSDuck with no pacer: one leg, so criterion 5 is withdrawn. Rehearsal 2 passed criteria 3 and 4 and found one defect, TSDuck's version check; rehearsal 3 found another, the host's automatic updates restarting the service. Each is fixed in the kit, and the rehearsal restarted on a package carrying the fix. Criteria fixed below before anything is handed over. Nothing goes to the receiving site without the author's go-ahead and the site's agreement.
+**State: four rehearsals run; the fourth, on 0.1.6, passed criteria 3 and 4 with no defect; not handed over.** Rehearsal 1 passed criteria 3, 4 and 5 on the paced package but found two defects, in `status` and in the pair across the source's PCR wrap. From 0.1.2 the package is the passthrough lane alone, sent by TSDuck with no pacer: one leg, so criterion 5 is withdrawn. Rehearsal 2 passed criteria 3 and 4 and found one defect, TSDuck's version check; rehearsal 3 found another, the host's automatic updates restarting the service. Each is fixed in the kit, and the rehearsal restarted on a package carrying the fix. Criteria fixed below before anything is handed over. Nothing goes to the receiving site without the author's go-ahead and the site's agreement.
 
 ## Objective
 
@@ -79,6 +79,12 @@ On 0.1.4 (`moq` at `181116521b`, `run.sh` turning off TSDuck's version check), a
 On 0.1.6 (`moq` at `181116521b`), a second host from the same stock image, the same grader, from 12-03 09:53Z; the relay restarts at 12-04 02:00Z, the host's daily upgrade runs between 06:00Z and 07:00Z, and the upgrade to 0.1.7 and `uninstall` follow the 24 h.
 
 - **Install:** TSDuck through the page's second route (no distribution candidate, 11 s; the tsduck.io `.deb`, 6 s); then 21 s from unpacking, every check passing and the restart rule placed. The first full minute carried 997,338 packets with no continuity error and no silence over 2.6 ms.
+
+Over 24.3 h unattended the grader counted 1,436.4 M packets, no sync loss, and 44 continuity errors in six minutes: the relay's restart (9), and five bursts (35) that TSDuck's own continuity check counted before sending. All five are the source's: three in the minutes in which the standing publisher lost audio frame sync, one the source's clock step at 23:11Z, and one, 4 errors on the video PID, 2.000 s after the primary's segmenter counted the same four.
+
+- **Criterion 3, pass.** The relay's restart at 02:00Z ended the export 2 s in; the unit restarted on its own once and the output came back after an 11.6 s silence. At 06:29Z the host's unattended upgrade replaced `libnghttp2` and `libssl3` and left the unit running; `status` then reported libraries updated since it started.
+- **Criterion 4, pass.** `upgrade` to 0.1.7 from the page passed every check, placed the restart rule again and was running within 3 s, with media in `status`; the output was silent for 2.2 s, and the stale-library line was gone. `uninstall` left no unit, user, group, file, restart rule, process or socket, by its own check and by ours.
+- **Open before handover:** at every start the journal the page asks him to send shows two warnings that the UDP socket buffers are smaller than requested and to "expect packet loss under load", stock Ubuntu's `net.core.rmem_max` and `wmem_max` being below the 8 MB the receiver asks for. Over these 24 h they cost nothing; the page says nothing of them.
 
 ## Limits, stated in advance
 
