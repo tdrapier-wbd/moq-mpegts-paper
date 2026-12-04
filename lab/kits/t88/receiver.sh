@@ -47,7 +47,7 @@ check() {
 	command -v systemctl >/dev/null || fail "systemd not found"
 	ok "systemd"
 	command -v tsp >/dev/null ||
-		fail "TSDuck not found (tsp): install it from your distribution or https://tsduck.io first"
+		fail "TSDuck not found (tsp): install TSDuck's package for this system from https://github.com/tsduck/tsduck/releases first"
 	ok "TSDuck $(tsp --version 2>&1 | grep -oE '[0-9]+\.[0-9]+-[0-9]+' | head -1)"
 	local have want
 	have=$(ldd --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+$')

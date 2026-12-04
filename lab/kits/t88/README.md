@@ -5,7 +5,7 @@ This package receives one MPEG-TS service over MoQ from a relay on the internet 
 ## What you need
 
 - A Linux x86-64 host with systemd (a VM is fine), its clock kept by NTP or PTP. `MANIFEST` lists the oldest glibc it runs on; `check` tests it.
-- TSDuck installed on it (`tsp`, from your distribution or [tsduck.io](https://tsduck.io)), which sends the UDP.
+- TSDuck installed on it (`tsp`), which sends the UDP. Debian, Ubuntu, Fedora and Arch do not package it: install TSDuck's own package from its [releases](https://github.com/tsduck/tsduck/releases), built for Ubuntu 24.04 and 26.04, Debian 13, Fedora 44 and RHEL 10. On Ubuntu 24.04, for example: `sudo apt-get install ./tsduck_<version>.ubuntu24_amd64.deb`.
 - Outbound UDP from that host to the relay's port, which is in the relay address. No inbound port is opened.
 - A route from it to your UDP destination.
 - Four values from the sender: the relay address, its certificate fingerprint, a token and the broadcast name.
