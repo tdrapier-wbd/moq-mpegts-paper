@@ -31,7 +31,7 @@ This package receives one MPEG-TS service over MoQ from a relay on the internet 
    sudo ./receiver.sh install receiver.env
    ```
 
-The service should be live on your equipment within about 15 s. Once installed, you can delete the `receiver.env` you filled in: the service keeps its own copy, readable by root only.
+The service should be live on your equipment within about 15 s. Once installed, you can delete the `receiver.env` you filled in: the service keeps its own copy, readable by root only. Where the host's kernel caps UDP socket buffers below the 8 MB the service asks for (stock Ubuntu does), install raises the two limits, `net.core.rmem_max` and `net.core.wmem_max`, in `/etc/sysctl.d/90-moq-receiver.conf`; `uninstall` puts them back.
 
 ## Is it working?
 
@@ -39,7 +39,7 @@ The service should be live on your equipment within about 15 s. Once installed, 
 sudo moq-receiver status
 ```
 
-Healthy reads `ActiveState=active` and an output sample whose `TS bitrate` is near the source's rate (the sender gives it), one every 10 s. `NRestarts` counts the service's restarts. If the sender's relay is restarted or the network drops for a moment, the service recovers by itself within about 30 s, and `NRestarts` may go up by one or two. The warnings `status` lists include TSDuck's continuity reports: a few at a restart are expected; a steady stream means packets are arriving later than the service's delay. The journal's warnings about UDP buffer sizes are harmless at this rate, and `status` leaves them out.
+Healthy reads `ActiveState=active` and an output sample whose `TS bitrate` is near the source's rate (the sender gives it), one every 10 s. `NRestarts` counts the service's restarts. If the sender's relay is restarted or the network drops for a moment, the service recovers by itself within about 30 s, and `NRestarts` may go up by one or two. The warnings `status` lists include TSDuck's continuity reports: a few at a restart are expected; a steady stream means packets are arriving later than the service's delay.
 
 ## Host updates
 

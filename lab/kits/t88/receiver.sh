@@ -8,10 +8,12 @@
 #   sudo receiver.sh uninstall          removes everything install made, and says what is left
 
 set -uo pipefail
+umask 022
 PKG=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 NAME=moq-receiver
 OPT=/opt/$NAME ETC=/etc/$NAME UNIT=/etc/systemd/system/$NAME.service LINK=/usr/local/sbin/$NAME
 NR=/etc/needrestart/conf.d/$NAME.conf
+SC=/etc/sysctl.d/90-$NAME.conf BUF=8388608
 REQUIRED=(RELAY_URL RELAY_FINGERPRINT TOKEN BROADCAST OUTPUT)
 
 ok() { printf '  ok    %s\n' "$*"; }
@@ -130,6 +132,32 @@ EOF
 	ok "host updates leave the service running ($NR)"
 }
 
+# The client asks for 8 MB UDP buffers; a stock kernel caps them far lower. Limits already higher are left alone.
+raise_buffers() {
+	[ -e "$SC" ] && { ok "UDP buffers allowed up to 8 MB ($SC)"; return 0; }
+	local k v lines=()
+	for k in net.core.rmem_max net.core.wmem_max; do
+		v=$(sysctl -n "$k") || fail "cannot read $k"
+		[ "$v" -lt "$BUF" ] && lines+=("# was: $k = $v" "$k = $BUF")
+	done
+	[ ${#lines[@]} = 0 ] && { ok "UDP buffers already allowed 8 MB or more"; return 0; }
+	{
+		echo "# $NAME: room for the 8 MB UDP buffers its client asks for. uninstall restores the values below."
+		printf '%s\n' "${lines[@]}"
+	} >"$SC"
+	sysctl -q -p "$SC" >/dev/null || fail "could not raise the UDP buffer limits ($SC)"
+	ok "UDP buffers allowed up to 8 MB ($SC)"
+}
+
+restore_buffers() {
+	[ -e "$SC" ] || return 0
+	local k v
+	while read -r k v; do
+		[ "$(sysctl -n "$k")" = "$BUF" ] && sysctl -q -w "$k=$v" >/dev/null
+	done < <(sed -n 's/^# was: \([a-z_.]*\) = \([0-9]*\)$/\1 \2/p' "$SC")
+	rm -f "$SC"
+}
+
 # A process still mapping a library an update has replaced.
 stale() {
 	local cg p
@@ -153,6 +181,7 @@ install_() {
 	install -m 0600 "$1" "$ETC/receiver.env"
 	ok "settings in $ETC/receiver.env, readable by root only"
 	hold_restarts
+	raise_buffers
 	unit >"$UNIT"
 	systemctl daemon-reload && systemctl enable --now "$NAME" >/dev/null 2>&1 || fail "the service did not start"
 	ok "service $NAME enabled and started"
@@ -183,7 +212,7 @@ status() {
 
 warnings() {
 	journalctl -u "$NAME" "$@" -o cat 2>/dev/null | sed -E 's/\x1b\[[0-9;]*m//g' |
-		{ grep -E 'WARN|ERROR|Error|FAIL|continuity:' || true; } | { grep -v 'moq_sock::bind' || true; }
+		{ grep -E 'WARN|ERROR|Error|FAIL|continuity:' || true; }
 }
 
 upgrade() {
@@ -196,6 +225,7 @@ upgrade() {
 	echo "Upgrading:"
 	place
 	hold_restarts
+	raise_buffers
 	unit >"$UNIT"
 	systemctl daemon-reload && systemctl restart "$NAME" || fail "the service did not restart"
 	ok "service restarted on $(manifest version)"
@@ -207,11 +237,12 @@ uninstall() {
 	need_root
 	systemctl disable --now "$NAME" >/dev/null 2>&1
 	rm -f "$UNIT" "$LINK" "$NR"
+	restore_buffers
 	systemctl daemon-reload
 	rm -rf "$OPT" "$ETC"
 	id "$NAME" >/dev/null 2>&1 && userdel "$NAME"
 	local left=()
-	for p in "$UNIT" "$LINK" "$NR" "$OPT" "$ETC"; do [ -e "$p" ] && left+=("$p"); done
+	for p in "$UNIT" "$LINK" "$NR" "$SC" "$OPT" "$ETC"; do [ -e "$p" ] && left+=("$p"); done
 	id "$NAME" >/dev/null 2>&1 && left+=("user $NAME")
 	pgrep -f "$OPT/" >/dev/null && left+=("a running process from $OPT")
 	[ ${#left[@]} = 0 ] || fail "left behind: ${left[*]}"
