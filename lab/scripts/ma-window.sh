@@ -15,7 +15,9 @@
 # the candidate's export follows a republish as a program switch, `--follow FOLLOW --stitch`;
 # empty: it exits), PUBLIC (**, the relay's anonymous grant; current main takes ''), MA_LAT_MS,
 # ON_STALL (mute; fail exits the pacer on a stall or a leg behind, and `serve` restarts the export),
-# PACER, MOQ_MA, SRC, MA_JWT_FILE.
+# PACER, MOQ_MA, SRC, MA_JWT_FILE, GROOM (pacer; none sends the export as it writes, through
+# `tsp -O ip` as the passthrough lane does, for an export that paces itself), EXPORT_ARGS (more
+# `export ts` options, e.g. --mux-rate 0).
 set -u
 BIN=${BIN:-$HOME/bin-9757807f}
 VERSION=${VERSION-moq-lite-07-wip}
@@ -27,6 +29,8 @@ PUBLIC=${PUBLIC-**}
 FOLLOWS=${FOLLOW:+--follow $FOLLOW --stitch}
 MA_LAT_MS=${MA_LAT_MS:-1000}
 ON_STALL=${ON_STALL:-mute}
+GROOM=${GROOM:-pacer}
+EXPORT_ARGS=${EXPORT_ARGS-}
 PACER=${PACER:-$HOME/pacer-97f3a38/mpegts-pacer}
 MOQ_MA=${MOQ_MA:-$HOME/bin-3c0daa21/moq}
 SRC=${SRC-}
@@ -35,9 +39,12 @@ MA_JWT_FILE=${MA_JWT_FILE:-$HOME/.moq-live/probe.jwt}
 RUN=${RUN:-$HOME/ma-window}
 PORT=${PORT:-4495}
 mkdir -p "$RUN"
-export PACER RATE MA_LAT_MS ON_STALL
+export PACER RATE MA_LAT_MS ON_STALL GROOM
 
 groom() {
+	if [ "$GROOM" = none ]; then
+		exec tsp --realtime --buffer-size-mb 1 --max-input-packets 7 -I file - -O ip "127.0.0.1:$1"
+	fi
 	"$PACER" "127.0.0.1:$1" "$RATE" --stream-clock --sequence-seed 0 --stall-ms 1000 \
 		--on-stall "$ON_STALL" --stats-interval-ms 10000 --latency-ms "$MA_LAT_MS" --max-latency-ms 8000
 }
@@ -57,7 +64,7 @@ up() {
 		| '$BIN/moq' $C --broadcast window.hang import ts --program 1" > "$RUN/import.log" 2>&1 &
 	echo $! > "$RUN/import.pid"
 	sleep 3
-	setsid bash -c "'$BIN/moq' $C --broadcast window.hang export ts --delay $DELAY $FOLLOWS 2>'$RUN/export.log' \
+	setsid bash -c "'$BIN/moq' $C --broadcast window.hang export ts --delay $DELAY $FOLLOWS $EXPORT_ARGS 2>'$RUN/export.log' \
 		| groom $to" > "$RUN/pacer.log" 2>&1 &
 	echo $! > "$RUN/export.pid"
 }
@@ -86,7 +93,7 @@ serve() {
 	loop import bash -c "tsp -I ip $GROUP --local-address 127.0.0.1 -O file - 2>>'$RUN/tsp.log' \
 		| '$BIN/moq' $C --broadcast window.hang import ts --program 1 >>'$RUN/import.log' 2>&1" &
 	sleep 3
-	loop export bash -c "'$BIN/moq' $C --broadcast window.hang export ts --delay $DELAY $FOLLOWS 2>>'$RUN/export.log' \
+	loop export bash -c "'$BIN/moq' $C --broadcast window.hang export ts --delay $DELAY $FOLLOWS $EXPORT_ARGS 2>>'$RUN/export.log' \
 		| groom $to >>'$RUN/pacer.log' 2>&1" &
 	wait
 }

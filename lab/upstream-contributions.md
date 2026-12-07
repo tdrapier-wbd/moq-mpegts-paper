@@ -334,8 +334,6 @@ Raised as an MSFTS topic; it is not one. FEC trades latency against loss below t
 
 ## 5c. The TS export's schedule and lifecycle, and import robustness
 
-Every fix below described as on `main` is in no release: releases are cut from a `release` branch, and moq-cli 0.14.12 and moq-relay 0.17.12 lack the PCR grid (#4645).
-
 ### The determinism measurement, posted to #2829
 
 The head-to-head pair comparison was posted on [#2829](https://github.com/moq-dev/moq/issues/2829): two `moq export ts` processes of one broadcast share **4.97 %** of packets over 50,000; 94.02 % differ in continuity counter and 27.93 % in the interleave ([T13](test-13-downstream-grooming.md) § _The head-to-head_).
@@ -344,9 +342,9 @@ It accepts [#2779](https://github.com/moq-dev/moq/issues/2779)'s closure as won'
 
 ### The byte schedule — a successor to #3334, not a reopen of it
 
-Filed as [**#3925**](https://github.com/moq-dev/moq/issues/3925): conformant egress, a deterministic 1+1 pair and [#3923](https://github.com/moq-dev/moq/issues/3923)'s sink all wait on it. It is not a regression: [#3334](https://github.com/moq-dev/moq/issues/3334) and [#3351](https://github.com/moq-dev/moq/pull/3351) fixed adjacency (50.31 % → 0 % adjacent PCR; 491/799 → 0–4/745 releases outside ±10 ms) ([T19](test-19-pcr-grid-verification.md) meas. 9–10). What #3925 reports is the **next property #3351 does not grade: not-adjacent is not evenly spaced.** On `53f8aa99d`, PCR values are exact at 25.00 ms (0/6,173 over 40 ms P1) and aggregate rate is within 0.21 %, while bytes between consecutive PCRs run 188 B to 870,628 B (median **1,316 B**, 4.2 % of mean); only **3.3 %** of intervals carry an instantaneous rate within 1 % of nominal ([T13](test-13-downstream-grooming.md) § _The residual measured_).
+Filed as [**#3925**](https://github.com/moq-dev/moq/issues/3925): conformant egress, a deterministic 1+1 pair and [#3923](https://github.com/moq-dev/moq/issues/3923)'s sink all wait on it. It is not a regression: [#3334](https://github.com/moq-dev/moq/issues/3334) and [#3351](https://github.com/moq-dev/moq/pull/3351) fixed adjacency ([T19](test-19-pcr-grid-verification.md) meas. 9–10). What #3925 reports is the **next property #3351 does not grade: not-adjacent is not evenly spaced.** On `53f8aa99d`, PCR values are exact at 25.00 ms and the aggregate rate within 0.21 %, while the bytes between consecutive PCRs run 188 B to 870,628 B; only **3.3 %** of intervals carry a rate within 1 % of nominal ([T13](test-13-downstream-grooming.md) § _The residual measured_).
 
-**The grader is [#4493](https://github.com/moq-dev/moq/pull/4493)**, merged as `18d7c2530` (`test(ts)` only). It adds `pcr-schedule` to `test/ts/pcr-timing.py` — bytes between consecutive PCRs on one PID, never pooled, against `--mux-rate`, tolerance ±1 % or one packet — report-only unless `--schedule-pct-min` is set. Verified on upstream `main` `9d2a4f6e9`, file domain, harness loopback: `moq export ts` of the real news cut returns **3.09 %** of intervals within tolerance (exit 1 at `--schedule-pct-min 99`) and median **1,316 / 31,081 B**, reproducing the T13 residual while the source clip grades 100 % (30,644 / 30,644 B). The harness's generated `ffmpeg -muxrate` clip grades 100 % (25,004 / 25,004 B) and its export 92–97 % over three 20 s runs (31,208 / 31,250 B), because that fixture is mostly padding.
+**The grader is [#4493](https://github.com/moq-dev/moq/pull/4493)**, merged as `18d7c2530`: `pcr-schedule` in `test/ts/pcr-timing.py` grades the bytes between consecutive PCRs on one PID against `--mux-rate`, within 1 % or one packet. On upstream `main` `9d2a4f6e9` it reproduced T13's residual on the real news cut, 3.09 % of intervals within tolerance, while the source clip graded 100 %.
 
 **Closed:** [#3925](https://github.com/moq-dev/moq/issues/3925), by us, as answered by #4645's PCR grid: on `f8215bc47` over 35 min every PCR checked is within ±481 ns of its byte position ([comment](https://github.com/moq-dev/moq/issues/3925#issuecomment-6084812727)). Still ours: a burst fixture for the recipe gate; unpadded export start; and `pcr-value-interval` pooling across PIDs.
 
@@ -354,9 +352,17 @@ Filed as [**#3925**](https://github.com/moq-dev/moq/issues/3925): conformant egr
 
 **Report.** #3925's defect: with a mux rate, the export padded to the right average but heaped each keyframe between two PCRs, so a receiver clocking off arrival could not lock.
 
-**Contributed.** The byte-schedule quest: closed spans queue in a backlog, and every 25 ms slot emits its PCR, media up to the rate, then nulls, so a PCR's value follows its byte position. Verified on the loopback harness against `main` `6f1a9e33`, on a 60 s cut of the reference clip at 11 Mb/s: PCR intervals within ±1 % rose from **3.27 %** to **75.3 %** (**99.1 %** with `--max-age 1s`), T-STD TB overflows fell from 384,910 to 90,150, at 500–706 ms of added delay; on the generated clip, from 34.5 % to 93.5 %.
+**Contributed.** The byte-schedule quest: closed spans queue in a backlog, and every 25 ms slot emits its PCR, media up to the rate, then nulls, so a PCR's value follows its byte position. Verified on the loopback harness against `main` `6f1a9e33`, on a 60 s cut of the reference clip at 11 Mb/s: PCR intervals within ±1 % rose from **3.27 %** to **75.3 %** (**99.1 %** with `--max-age 1s`), at 500–706 ms of added delay.
 
 **State.** Closed by its author for [#4645](https://github.com/moq-dev/moq/pull/4645), merged, which paces a constant-rate schedule against a fixed `--delay` instead; #4579's closing comment keeps these figures as the before-state.
+
+### The export's release, paced on its PCR — reported as [#9476](https://github.com/moq-dev/moq/issues/9476), fixed by the maintainer as [#10829](https://github.com/moq-dev/moq/pull/10829)
+
+**Report.** The export wrote each frame as early as the receiver admitted, so a sender taking it as written put its writes on the wire: 18.7–31.3 Mb/s over 100 ms windows, a 2.53× largest 10 ms burst and a 26.6 ms largest gap, against 25.7–26.3 Mb/s, 1.21× and 3.1 ms through our pacer.
+
+**Fixed.** #10829 releases the rebuilt multiplex in runs of up to seven packets on its PCR clock, keeps PCRs through holes in media, and documents `--mux-rate 0` as unpadded. Verified on `main` `0eb158eed` ([T89](test-89-export-paced-at-site.md) Part A): 24.3–25.9 Mb/s over 100 ms padded, a 13.4 ms largest gap, no continuity error.
+
+**State.** Closed. The site's probe readings the maintainer asked for are T89 Part B; the fix is after the 0.22.0 releases.
 
 ### T-STD conformance of the TS export — taken up upstream, and merged as the fixed-delay export, which carries every track of a broadcast clip with its clock in tolerance
 
