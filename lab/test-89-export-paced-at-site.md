@@ -1,6 +1,6 @@
 # T89: the media-aware export paced on its own PCR, at the receiving site without a groomer
 
-**State: Part A run, its gate met; Part B awaits a window the site agrees.**
+**State: Part A run, its gate met; Part B under way, the site told.**
 
 ## Objective
 
