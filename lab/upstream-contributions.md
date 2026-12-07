@@ -360,9 +360,9 @@ Filed as [**#3925**](https://github.com/moq-dev/moq/issues/3925): conformant egr
 
 **Report.** The export wrote each frame as early as the receiver admitted, so a sender taking it as written put its writes on the wire: 18.7–31.3 Mb/s over 100 ms windows, a 2.53× largest 10 ms burst and a 26.6 ms largest gap, against 25.7–26.3 Mb/s, 1.21× and 3.1 ms through our pacer.
 
-**Fixed.** #10829 releases the rebuilt multiplex in runs of up to seven packets on its PCR clock, keeps PCRs through holes in media, and documents `--mux-rate 0` as unpadded. Verified on `main` `0eb158eed` ([T89](test-89-export-paced-at-site.md) Part A): 24.3–25.9 Mb/s over 100 ms padded, a 13.4 ms largest gap, no continuity error.
+**Fixed.** #10829 releases the rebuilt multiplex in runs of up to seven packets on its PCR clock, keeps PCRs through holes in media, and documents `--mux-rate 0` as unpadded. Verified on `main` `0eb158eed` ([T89](test-89-export-paced-at-site.md) Part A): 24.3–25.9 Mb/s over 100 ms padded.
 
-**State.** Closed. The site's probe readings the maintainer asked for are T89 Part B; the fix is after the 0.22.0 releases.
+**State.** Closed; unreleased after 0.22.0. Site readings [reported](https://github.com/moq-dev/moq/pull/10829#issuecomment-7488477635), T89 Part B: padded, gaps no larger than groomed; an untimed PCR drift alarm keeps the groomer.
 
 ### T-STD conformance of the TS export — taken up upstream, and merged as the fixed-delay export, which carries every track of a broadcast clip with its clock in tolerance
 
