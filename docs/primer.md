@@ -118,8 +118,8 @@ SRT neither reads nor changes the transport stream. It delivers the source's byt
 | **Fan-out** | more sessions, or a gateway tier the operator runs | HTTP caches, bought from a CDN | a relay fabric |
 | **Loss repaired by** | retransmission on request, inside the latency | the transport's retransmission, then a re-fetch inside the availability window | QUIC retransmission; whole old groups dropped when the subscriber falls behind |
 | **Latency set by** | the latency setting | segment or part duration, and the hold-back | how far behind the subscriber may fall, and the path |
-| **What arrives** | the source's bytes at the source's timing, delayed | the source's bytes, one programme per segment, in bursts | media-aware: tracks to re-multiplex; passthrough: the source's bytes, in bursts |
-| **Before an IRD** | an SRT input or gateway; the timing is reproduced | reassembly and pacing | pacing, plus a multiplexer on the media-aware lane |
+| **What arrives** | the source's bytes at the source's timing, delayed | the source's bytes, one programme per segment, in bursts | media-aware: tracks to re-multiplex; passthrough: the source's bytes, delayed |
+| **Before an IRD** | an SRT input or gateway; the timing is reproduced | reassembly and pacing | media-aware: transmux; passthrough: nothing |
 | **Encryption** | AES from a pre-shared passphrase | HTTPS, with optional segment encryption | TLS 1.3 on every hop |
 
 Which of these differences decide primary distribution, and by how much, is the subject of [Comparison](comparison.md), whose verdicts are in §11; the requirement set they are scored against is [Problem](problem.md) §5.

@@ -261,15 +261,15 @@ Internet-measured for segmented HTTP, media-aware MoQ and SRT ([T4](../lab/test-
 
 ### 9.2 Toolchain
 
-**Every stage has a free implementation except receiving low-latency HLS back into a transport stream, and where the two planes differ they are incomplete in opposite places** ([Evidence](../lab/evidence.md) §3.9). Ingest (TSDuck `tsp`), egress FEC and ST 2022-7, analysis and the control plane are identical on both planes and the distributor's ([Architecture](architecture.md)); the stages that differ:
+Every stage has open implementations options:
 
-| Stage | MoQ | Segmented HTTP | Commercial option |
-| --- | --- | --- | --- |
-| **Publish / package** | `moq import ts` (media-aware), or a passthrough lane under MSFTS | classic `tsp -O hls`; low-latency TS through Apple `mediastreamsegmenter` | — |
-| **Fan-out** | `moq-relay`, self-run or hosted by moq.pro; Cloudflare's implementation | any HTTP origin and cache, or a commodity CDN | — |
-| **Receive → TS** | `moq export ts` | classic: `tsp -I hls`, FFmpeg, neither surviving an origin restart; low latency: **nothing free** | HLS: the receivers of §4.4; MoQ: **none** |
-| **Pace → CBR, PCR re-stamped, mux preserved** | for a CBR source, `moq export ts --delay` itself: it lays the mux back at the rate the importer recorded, conformant to P1/P2 and the buffer model across hosts ([Evidence](../lab/evidence.md) §3.16); for a VBR source, `[mpegts-pacer](https://github.com/tdrapier-wbd/mpegts-pacer)`, conformant on the wire (§5.1) | the same binary, no flags changed; or TSDuck `pcradjust` + `regulate` | Synamedia, Ateme, Harmonic gateways |
-| **CBR TS → paced wire** | `[rawsendmpeg2ts](https://github.com/EDIS-mx/rawsendmpeg2ts)`, `mpegts-pacer` | identical | the same gateways |
+| Stage | MoQ | Segmented HTTP |
+| --- | --- | --- |
+| **Publish / package** | `moq import ts` (media-aware or passthrough) | classic `tsp -O hls` |
+| **Fan-out** | `moq-relay`, self-run or hosted by a CDN | any CDN |
+| **Receive → TS** | `moq export ts` | classic: `tsp -I hls` |
+| **Pace → CBR, PCR re-stamped, mux preserved** | `moq export ts --delay` | the same binary, no flags changed; or TSDuck `pcradjust` + `regulate` |
+| **CBR TS → paced wire** | `moq export ts --delay` | `mpegts-pacer` |
 
 ### 9.3 MoQ implementations
 
