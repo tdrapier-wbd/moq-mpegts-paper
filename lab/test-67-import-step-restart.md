@@ -220,6 +220,13 @@ _SH4, V3, V4 and V6 at 72 h, one start of every process, through four of the sou
 - **V4 holds for the relay and the import, not the export.** All three of P6's processes grew over 0.3 MB an hour. F6's relay grew at 0.37 of P6's rate and its import not at all, but its export at 0.66: on lite-06 the fix leaves the passthrough export growing, 58 MB in the first day and about 0.7 MB an hour after. Lane 3's export slope over the same hours, +1.39 MB an hour on `a843d23b`, is therefore not the relay's report map; its relay's and import's are of the kind the fix removes.
 - **V6 voids none:** from 1 h to the end each arm's balance moved over 89,733 (PG) to 96,277 packets (FJ), across the source's steps, which every arm's tap logged at the same second. Every output continuity error was already in the input, and the longest gap after start-up was 0.33 s, at the step back on 12-03 at 01:17Z.
 
+_The passthrough hardening on lite-06, criteria fixed before running._ Upstream's #10986 (`f5d1578e35`) makes a passthrough object pin its own size, not a 1,504-byte allocation the relay's cache governor cannot see. Three shadows of lane 3's chain (`moq-lite-06`, passthrough, `--delay 2s`) join the group on the primary for 72 h at nice 10, each with its own relay ([`t67p-shadow.sh`](scripts/t67p-shadow.sh)): H6 on `f5d1578e35`, Q6 on its parent `66f8156f5b`, and N6 on `main` `781480521b`, the build lane 3 would move to.
+
+- **W1, validity.** Q6's export grows at least 0.3 MB an hour by least-squares slope from 6 h to 72 h (V4's threshold; F6 grew 1.22); otherwise W2 is inconclusive.
+- **W2, the hardening.** H6's export grows less than half as fast as Q6's over the same hours. Its relay and import are reported beside it.
+- **W3, lane 3 on `main`.** Each N6 process grows less than 0.3 MB an hour from 6 h to 72 h and ends within 1.5× of its first hour (SH4). Lane 3's own slopes over the same hours are reported beside them.
+- **W4, nothing ends or falls behind,** as V6, with Q6's balance range as the reference.
+
 ## Conclusions
 
 1. **Upstream's import now carries an unflagged encoder switch in both directions**, as a marked programme switch that `export ts --stitch --follow` follows. Neither the backward step that ended T34's imports nor the forward one that ended its exports ends anything on `main`.
