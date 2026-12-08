@@ -134,7 +134,7 @@ Export waited for every SI entry, so a track that never resolved left the progra
 
 **Verified** before and after the merge on the 72 s excerpt of `contrib-10m.ts`: a clean feed logs nothing; twenty aligned 7-packet drops read 28 continuity errors, exactly TSDuck's count; one TEI packet reads one transport error; twenty unaligned cuts read 20 sync losses and 40 sync-byte errors. Through `srt-live-transmit`, sync losses climb from the first second: its zero-padding of short reads, which the counter now shows directly.
 
-**State:** merged, with the maintainer's fix for a `PTS_error` that grew on a PID a PMT revision dropped; our two offered follow-ups on its per-PID state (at most about 1.5 MB per importer) have had no answer. **Open:** an unsignalled forward PCR jump under 1 s stretches the program clock and counts as late tables; the counters stop at ingest; the SRT link's own health is planned on [#9776](https://github.com/moq-dev/moq/issues/9776).
+**State:** merged, with the maintainer's fix for a `PTS_error` that grew on a PID a PMT revision dropped; our two offered follow-ups on its per-PID state (at most 1.5 MB per importer) have no answer. **Open:** an unsignalled forward PCR jump under 1 s stretches the program clock and counts as late tables; the counters stop at ingest; the SRT link's health is in our [kodecs#225](https://github.com/moq-dev/kodecs/pull/225) and draft [#11154](https://github.com/moq-dev/moq/pull/11154).
 
 ### Publisher timeliness at relay ingest — contributed as [#10035](https://github.com/moq-dev/moq/pull/10035)
 
