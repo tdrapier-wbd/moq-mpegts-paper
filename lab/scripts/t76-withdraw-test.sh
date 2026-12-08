@@ -2,7 +2,7 @@
 # The withdrawal rule's offline test (lab/test-76-*.md): t61-epochseg.py with and without --peer on
 # a 40 s cut of the clip, clean and with a run of packets removed mid-stream, as T62's breaks were.
 #
-#   t76-withdraw-test.sh [CLIP] [WORK]      exit 0 when every case holds
+#   [SEG=t79-epochseg.py] t76-withdraw-test.sh [CLIP] [WORK]      exit 0 when every case holds
 #
 # Cases: legacy (no --peer: the error withdraws), shared (both pathways cut the damaged stream:
 # both publish, every segment identical), unshared (the peer cut the clean stream: this pathway
@@ -12,7 +12,7 @@ set -uo pipefail
 H=$(cd "$(dirname "$0")" && pwd)
 CLIP=${1:-$HOME/contrib-10m.ts}
 W=${2:-/tmp/t76w}
-SEG=$H/t61-epochseg.py
+SEG=${SEG:-$H/t61-epochseg.py}
 rm -rf "$W" && mkdir -p "$W"
 head -c $((188 * 264000)) "$CLIP" >"$W/clean.ts"
 python3 - "$W/clean.ts" "$W/damaged.ts" <<'EOF'
