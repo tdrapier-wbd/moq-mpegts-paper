@@ -380,7 +380,7 @@ Filed as [**#3925**](https://github.com/moq-dev/moq/issues/3925): conformant egr
 
 **Contributed.** `export ts --sync --rtp udp://HOST:PORT`: RFC 2250 datagrams on the slot grid, numbered by timeline position, withholding any the leg cannot vouch for. Legs joined apart or losing complementary groups sent byte-identical datagrams; four tests fail without the withholding.
 
-**State.** Closed unmerged: [#6554](https://github.com/moq-dev/moq/pull/6554), merged, removed `--sync`, which the legs need. In-process RTP would be passthrough only, numbered by source packet position, scoped against a named receiver: raised as [#10120](https://github.com/moq-dev/moq/issues/10120) (the site's 2022-7 trial, [T88](test-88-unaided-receiver-install.md)), closed as planned; its quest is [#10606](https://github.com/moq-dev/moq/pull/10606), in review, numbered from the PCR and wall clock.
+**State.** Closed unmerged: [#6554](https://github.com/moq-dev/moq/pull/6554) removed `--sync`, which the legs need. Raised again as passthrough-only RTP for the site's 2022-7 trial ([T88](test-88-unaided-receiver-install.md)), [#10120](https://github.com/moq-dev/moq/issues/10120); merged as [#10606](https://github.com/moq-dev/moq/pull/10606): `export ts --passthrough --rtp` at `--rtp-rate` under `--ssrc`, numbered from the PCR and the wall clock. Unit-tested only; the pair across independent chains is [T90](test-90-export-rtp-pair.md)'s.
 
 ### Four closed as completed by a planning document that changed no code
 
