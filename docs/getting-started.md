@@ -47,7 +47,7 @@ To keep a file instead, end the recipe's output command at `> received.ts` in pl
 
 ## Recipe 1: MoQ
 
-**This is MoQ's passthrough lane** ([Comparison](comparison.md) §11): the publisher carries the multiplex whole, every 188-byte packet verbatim, and the subscriber writes the same bytes back out, paced on the source's own PCR `--delay` behind it, so no other pacer follows it. Without `--passthrough` on both ends it is the media-aware lane, which rebuilds the multiplex from its elementary streams.
+**This is MoQ's passthrough lane** ([Comparison](comparison.md) §11): the publisher carries the multiplex whole, every 188-byte packet verbatim and null packets included, and the subscriber writes the same bytes back out, paced on the source's own PCR `--delay` behind it, so no other pacer follows it. A constant-rate source therefore comes out at its own rate; a variable-rate one comes out variable, since this lane takes no `--mux-rate`. Without `--passthrough` on both ends it is the media-aware lane, which rebuilds the multiplex from its elementary streams.
 
 **Terminal 1, the relay.** It generates a self-signed certificate for `localhost` and lets any anonymous session publish and subscribe under `anon`, so keep it to a test machine:
 
