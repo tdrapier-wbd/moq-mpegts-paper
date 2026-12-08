@@ -49,7 +49,7 @@ Internet egress, per GB/GiB, monthly tiers (all $USD, EMEA/NA):
 | Azure, routing-preference transit ISP | 100 GB | 0.08 | 0.065 | 0.06 | 0.04 |
 | GCP premium tier (to NA/EU) | 1 GiB | 0.12 (→1 TiB) | 0.11 (→10 TiB) | 0.08 (>10 TiB) | — |
 | GCP standard tier | 200 GiB | 0.085 (→10 TiB) | 0.065 (→150 TiB) | 0.045 (>150 TiB) | — |
-| Cloudflare MoQ relay | tech preview is free | 0.05 announced GA self-serve, inbound free | — | — | — |
+| Cloudflare MoQ relay | free in beta | 0.05 announced GA self-serve, inbound free | — | — | — |
 | moq.pro MoQ relay (upstream's `moq-relay`) | 400 GB/month | 0.04, inbound free | — | — | — |
 
 AWS tier boundaries are binary (`10 TB` = 10,240 GB in the price list), so AWS volumes are billed in GiB here. Azure states 1 TB = 1,000 GB.

@@ -162,7 +162,7 @@ _The latency column is source-to-paced-egress over the public internet from a co
 
 ### 4.5 Last-mile egress
 
-**Relay fan-out does not reduce last-mile egress.** Measured, each subscriber costs the relay **one full stream copy** ([Evidence](../lab/evidence.md) §3.6). What is nearly free is _state_: 2.62 MB and 1.258 % of a core per subscriber on `moq-relay` 0.15.1, and 1.39 MB and 0.806 % on `moq-relay` 0.14.15. Where receivers cluster, the relay economises upstream backhaul instead, ~$11,500 a year flat against $185,000 for sixteen destinations without a relay on the eight-service model, which is the same topology an HTTP cache exploits (§4.6). **Carriage overhead is not where the money is**: the wire saving, at most the source's stuffing, is real, but supplier choice dwarfs it (§3).
+**Relay fan-out does not reduce last-mile egress.** Measured, each subscriber costs the relay **one full stream copy** ([Evidence](../lab/evidence.md) §3.6). What is nearly free is _state_: 2.62 MB and 1.258 % of a core per subscriber on `moq-relay` 0.15.1. Where receivers cluster, the relay economises upstream backhaul instead, ~$11,500 a year flat against $185,000 for sixteen destinations without a relay on the eight-service model, which is the same topology an HTTP cache exploits (§4.6). **Carriage overhead is not where the money is**: the wire saving, at most the source's stuffing, is real, but supplier choice dwarfs it (§3).
 
 ### 4.6 Market structure
 
@@ -354,7 +354,7 @@ Same division measured in the data plane: pacing primitive general and upstream;
 **Platform maturity, which the model assumes away.**
 
 - **Is relay capacity a market the buyer can shop?** The cost case treats it as a commodity procurable from more than one supplier; relay portability is partial (§4.6; [Evidence](../lab/evidence.md) §5 row 9).
-- **What does relay memory cost to operate around?** A sizing line rather than a restart cycle, since it plateaus softly rather than climbing indefinitely — **budgeted at about 2–2.5× the slot ceiling per publisher** — and the cost lands on multi-channel relay density, not on audience: growth is flat across 0–4 subscribers ([Evidence](../lab/evidence.md) §3.6). That plateau was measured on the quinn build; on the noq build one 24 h re-soak read the relay flat, so whether the budget is a property of the design or of the QUIC stack is open. No experiment is scheduled.
+- **What does relay memory cost to operate around?** On the retired quinn stack it was a sizing line rather than a restart cycle, since it plateaued softly, **budgeted at about 2–2.5× the slot ceiling per publisher**, and it landed on multi-channel relay density, not on audience: growth was flat across 0–4 subscribers. It was the QUIC library's per-stream slot; on the noq build one 24 h re-soak read the relay flat ([Evidence](../lab/evidence.md) §3.6). On the current stack whether every role converges over a week depends on the build, so no budget is derived for it ([Comparison](comparison.md) §11.1).
 - **How much of the operational-saving hypothesis survives running an immature platform to a broadcast SLA?** Staffing already outweighs the modelled transport line at single-route scale (§9). Only operation to an SLA would answer it.
 
 ---

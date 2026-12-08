@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # P1-o — `moq export ts --sync` legs of the live feed across two hosts (T50 arm L).
+# `--sync` was removed upstream (moq-dev/moq#6554): run it only on a build from before it.
 #
 #   p1o-live-sync.sh origin <bin-dir> <out-dir> <seconds>                       # ingesting host
 #   p1o-live-sync.sh leg <bin-dir> <out.ts> <seconds> <origin-host> <fingerprint>

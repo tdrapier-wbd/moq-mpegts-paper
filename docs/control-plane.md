@@ -60,7 +60,7 @@ It is decoupled from transport mechanics. It interacts only with abstractions: i
 
 That has a sharp consequence for entitlement: **revocation cannot depend solely on the control plane being reachable at the moment of revocation**, or a control-plane outage would make revocation impossible. §4 resolves this with short-lived tokens plus a re-check channel, so the worst case is bounded by token lifetime even if the re-check path is unavailable.
 
-> **Measured, and it holds until the grant's expiry — a property of the grant, not of the design**: an expiry set shorter than an outage closes established sessions when it lapses, and a publisher's grant is a grant ([T37](../lab/test-37-entitlement-revocation.md) Part B, §4.2).
+> **Measured, and it holds until the grant's expiry — a property of the grant, not of the design**: an expiry set shorter than an outage closes established sessions when it lapses ([T37](../lab/test-37-entitlement-revocation.md) Part B, §4.2).
 
 ---
 
@@ -165,7 +165,7 @@ stateDiagram-v2
 
 **There are two consequential parameters, not one, and they do different jobs.** Re-check cadence bounds a deliberate revocation and sets the steady-state re-check load, roughly in inverse proportion. Expiry, the token's or the grant's, bounds everything else — and it is the _only_ bound on a session admitted with no cadence. Neither has a universally correct value; for high-value contracted content the bias is toward short lifetimes and an explicit, tight cadence.
 
-> **TTL is not what revokes a live affiliate — cadence is. TTL is what makes a misconfigured deployment survivable**, and it does: a session ends 0.110 s after its token expires **even with revalidation switched off entirely**, the arm the experiment expected to fail ([T37](../lab/test-37-entitlement-revocation.md)). The backstop holds as designed; the fast path holds only at the bound above.
+> **TTL is not what revokes a live affiliate — cadence is. TTL is what makes a misconfigured deployment survivable**, and it does: a session ends 0.110 s after its token expires **even with revalidation switched off entirely**, the arm the experiment expected to fail, and on the redesigned relay 0.106 s after it with no cadence ([T37](../lab/test-37-entitlement-revocation.md), Part B). The backstop holds as designed; the fast path holds only at the bound above.
 
 **How this compares with the alternative data plane** is developed in [Comparison](comparison.md) §8. The distinction is not push against poll, because MoQ's fast path is a poll on a whole-second cadence with a push beside it, against a check on every part request. The check on every request does not make the segmented bound one part interval: an edge refuses a revoked token only once its copy of the revocation list holds it, which on CloudFront's key-value store took a median 24–28 s and 86 s at worst ([T69](../lab/test-69-segmented-access-and-scrambling.md)), against MoQ's worst case above. **On revocation latency MoQ is the faster of the two measured**, though a MoQ grant with no cadence is not revoked by withdrawal at all. Its advantage does not rest on that figure: the enforcement point is a relay you can operate, so the policy is yours and portable, and a subscription is a live queryable fact rather than an inference from delivery logs.
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Test 50: `moq export ts --sync` legs of one broadcast, on one host, everything on loopback.
+# `--sync` was removed upstream (moq-dev/moq#6554): <bin-dir> must hold a build from before it.
 #
 #   t50-sync-legs.sh <bin-dir> <clip> <out-dir> <arm>
 #
