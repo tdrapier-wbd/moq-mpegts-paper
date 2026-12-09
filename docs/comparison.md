@@ -273,7 +273,7 @@ Every stage has open implementations options:
 
 ### 9.3 MoQ implementations
 
-**Only** `moq-dev` **does any of the broadcast-specific layer**: its export paces a CBR source to a conformant wire (§9.2), and its importer counts TR 101 290 errors. The table is assessed from repositories and public documentation.
+**Only** `moq-dev` **does any of the broadcast-specific layer**: its export paces a CBR source to a conformant wire (§9.2), and its importer counts TR 101 290 errors. A taker can install the counters from the current release; the media-aware export's pacing on its own PCR is not yet released. The table is assessed from repositories and public documentation.
 
 |  | `moq-dev` | `moq2ts` / `moqxr` | Cloudflare `moq-rs` |
 | --- | --- | --- | --- |

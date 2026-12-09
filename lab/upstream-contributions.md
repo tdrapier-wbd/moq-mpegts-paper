@@ -132,9 +132,9 @@ Export waited for every SI entry, so a track that never resolved left the progra
 
 **Report.** The ingest half of [#1838](https://github.com/moq-dev/moq/issues/1838): `moq import ts` and the SRT gateway graded nothing of the feed they received beyond PSI CRCs and liveness. **Contributed.** A `ts::health` module counting TR 101 290 V1.4.1's `TS_sync_loss`, `Sync_byte_error`, `PAT_error_2`, `Continuity_count_error`, `PMT_error_2`, `Transport_error`, `PCR_repetition_error`, `PCR_discontinuity_indicator_error` and `PTS_error` at ETSI's limits, and logging one line of totals whenever any moves; `PCR_accuracy_error` is not measured.
 
-**Verified** before and after the merge on the 72 s excerpt of `contrib-10m.ts`: a clean feed logs nothing; twenty aligned 7-packet drops read 28 continuity errors, exactly TSDuck's count; one TEI packet reads one transport error; twenty unaligned cuts read 20 sync losses and 40 sync-byte errors. Through `srt-live-transmit`, sync losses climb from the first second: its zero-padding of short reads, which the counter now shows directly.
+**Verified** before and after the merge on a 72 s excerpt: a clean feed logs nothing; twenty aligned 7-packet drops read 28 continuity errors, exactly TSDuck's count; one TEI packet reads one transport error; twenty unaligned cuts read 20 sync losses and 40 sync-byte errors. Through `srt-live-transmit`, sync losses climb from the first second: its zero-padding of short reads, which the counter shows directly.
 
-**State:** merged, with the maintainer's fix for a `PTS_error` that grew on a PID a PMT revision dropped; our two offered follow-ups on its per-PID state (at most 1.5 MB per importer) have no answer. **Open:** an unsignalled forward PCR jump under 1 s stretches the program clock and counts as late tables; the counters stop at ingest; the SRT link's health is in our [kodecs#225](https://github.com/moq-dev/kodecs/pull/225) and draft [#11154](https://github.com/moq-dev/moq/pull/11154).
+**State:** merged, with the maintainer's fix for a `PTS_error` that grew on a PID a PMT revision dropped, and released from 0.22.0: 0.22.2's binary counts as TSDuck does. Our two follow-ups on its per-PID state have no answer. **Open:** an unsignalled forward PCR jump under 1 s stretches the program clock and counts as late tables; the counters stop at ingest; the SRT link's health is in our [kodecs#225](https://github.com/moq-dev/kodecs/pull/225) and draft [#11154](https://github.com/moq-dev/moq/pull/11154).
 
 ### Publisher timeliness at relay ingest — contributed as [#10035](https://github.com/moq-dev/moq/pull/10035)
 
@@ -362,7 +362,7 @@ Filed as [**#3925**](https://github.com/moq-dev/moq/issues/3925): conformant egr
 
 **Fixed.** #10829 releases the rebuilt multiplex in runs of up to seven packets on its PCR clock, keeps PCRs through holes in media, and documents `--mux-rate 0` as unpadded. Verified on `main` `0eb158eed` ([T89](test-89-export-paced-at-site.md) Part A): 24.3–25.9 Mb/s over 100 ms padded.
 
-**State.** Closed; unreleased after 0.22.0. Site readings [reported](https://github.com/moq-dev/moq/pull/10829#issuecomment-7488477635), T89 Part B: padded, gaps no larger than groomed; an undated PCR drift alarm keeps the groomer.
+**State.** Closed; not in 0.22.2. Site readings [reported](https://github.com/moq-dev/moq/pull/10829#issuecomment-7488477635), T89 Part B: padded, gaps no larger than groomed; an undated PCR drift alarm keeps the groomer.
 
 ### T-STD conformance of the TS export — taken up upstream, and merged as the fixed-delay export, which carries every track of a broadcast clip with its clock in tolerance
 
