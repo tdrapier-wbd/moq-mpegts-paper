@@ -40,7 +40,7 @@ ZIXI_BROADCASTER = 0.05          # AWS Marketplace software rate, per GB, on top
 CLOUDFRONT = [(10_240, 0.085), (51_200, 0.080), (153_600, 0.060), (None, 0.020)]
 FASTLY_NA = [(None, 0.12)]
 GOOGLE_CDN = [(None, 0.08)]       # first tier, billed in GiB like the rest of GCP
-AZURE_FRONT_DOOR = [(None, 0.0825)]  # first tier, decimal GB
+AZURE_FRONT_DOOR = [(None, 0.083)]  # first tier, decimal GB
 BUNNY_STANDARD = [(None, 0.01)]   # NA/EU flat
 BUNNY_VOLUME = [(None, 0.005)]    # NA/EU flat
 # A CDN-operated MoQ relay: ASSUMPTION, not a published rate. Only Cloudflare has

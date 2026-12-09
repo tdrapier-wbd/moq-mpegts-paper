@@ -6,7 +6,7 @@
 
 **Reproduce:** `python3 lab/cost-model.py` — prints every table below. All rates are constants at the top of that script, so re-pricing is a one-line edit per rate. `python3 lab/generate_charts.py` redraws the charts in §4, §5.1 and §6 from the same figures (`lab/requirements-charts.txt`).
 
-**Rates retrieved:** 2026-08-10. The AWS figures come from the machine-readable price list (`AmazonEC2` / `AWSDataTransfer` / `AWSMediaConnect` offer files, publication version `20260810185419`), not from the rendered pricing pages, so they are exact rather than transcribed.
+**Rates retrieved:** 2026-08-10, re-checked 2026-12-09 against each page and AWS offer file: only Azure Front Door's first tier, Fastly in Europe and GCP Premium to Europe above 10 TiB had moved, corrected below; Zixi ZEN Master and the TeleGeography transit survey were not re-read. The AWS figures come from the machine-readable price list (`AmazonEC2` / `AWSDataTransfer` / `AWSMediaConnect` offer files), not from the rendered pricing pages, so they are exact rather than transcribed.
 
 ---
 
@@ -47,7 +47,7 @@ Internet egress, per GB/GiB, monthly tiers (all $USD, EMEA/NA):
 | AWS data transfer out (EC2, MediaConnect) | 100 GB | 0.09 (→10 TB) | 0.085 (→50 TB) | 0.07 (→150 TB) | 0.05 (>150 TB) |
 | Azure, Microsoft premium backbone | 100 GB | 0.087 | 0.083 | 0.07 | 0.05 |
 | Azure, routing-preference transit ISP | 100 GB | 0.08 | 0.065 | 0.06 | 0.04 |
-| GCP premium tier (to NA/EU) | 1 GiB | 0.12 (→1 TiB) | 0.11 (→10 TiB) | 0.08 (>10 TiB) | — |
+| GCP premium tier (to NA/EU) | 1 GiB | 0.12 (→1 TiB) | 0.11 (→10 TiB) | 0.08 NA, 0.085 EU (>10 TiB) | — |
 | GCP standard tier | 200 GiB | 0.085 (→10 TiB) | 0.065 (→150 TiB) | 0.045 (>150 TiB) | — |
 | Cloudflare MoQ relay | free in beta | 0.05 announced GA self-serve, inbound free | — | — | — |
 | moq.pro MoQ relay (upstream's `moq-relay`) | 400 GB/month | 0.04, inbound free | — | — | — |
@@ -59,8 +59,8 @@ CDN delivery, per GB, NA/EU list (retrieved from each provider's own pricing pag
 | Provider / product | Rate |
 | --- | --- |
 | AWS CloudFront | 0.085 (first 10 TB) → ~0.020 at 5 PB+ |
-| Fastly | 0.12 (North America), 0.085 (Europe) |
-| Google Cloud CDN / Azure Front Door | 0.080 / 0.0825 first tier |
+| Fastly | 0.12 (North America and Europe, first 10 TB) |
+| Google Cloud CDN / Azure Front Door | 0.080 / 0.083 first tier |
 | **bunny.net standard network (119 PoPs)** | **0.01** |
 | **bunny.net volume network (10 PoPs)** | **0.005** (<500 TB) · 0.004 (500 TB–1 PB) · 0.002 (1–2 PB) |
 
@@ -106,7 +106,7 @@ What it costs to deliver one always-on unidirectional Mbps for a year, and the s
 |  | Azure transit routing, >150 TB/mo | 0.0400 | 158 | 188× |
 | **Vendor / managed** — buy delivery as an outcome | Zixi Broadcaster licence + AWS list egress | 0.1338 | 528 | 628× |
 |  | Fastly CDN, North America | 0.1200 | 473 | 563× |
-|  | Azure Front Door, first tier | 0.0825 | 325 | 387× |
+|  | Azure Front Door, first tier | 0.0830 | 327 | 390× |
 |  | AWS CloudFront, first tier | 0.0792 | 312 | 371× |
 |  | Google Cloud CDN, first tier | 0.0745 | 294 | 350× |
 |  | MediaConnect reserved, 50 Mbps tier | 0.0516 | 203 | 242× |
@@ -388,7 +388,7 @@ The model's open inputs are [economics](../docs/economics.md) §10's questions.
 - Promoted to: [`docs/economics.md`](../docs/economics.md) §4
 - AWS price list bulk API: `pricing.us-east-1.amazonaws.com/offers/v1.0/aws/{AmazonEC2,AWSDataTransfer,AWSMediaConnect}/current/`
 - Azure bandwidth pricing; Google Cloud VPC network pricing
-- Cloudflare, _MoQ: Refactoring the Internet's real-time media stack_ (announced GA rate)
+- Cloudflare, [_MoQ: Refactoring the Internet's real-time media stack_](https://blog.cloudflare.com/moq/), 22 August 2025 (announced GA rate); [MoQ docs](https://developers.cloudflare.com/moq/) (relays free in beta, December 2026)
 - moq.pro, _the Media over QUIC CDN_, public first-tier prices (October 2026)
 - CDN list pricing: bunny.net pricing page (standard and volume networks); AWS CloudFront, Fastly, Google Cloud CDN and Azure Front Door pricing pages
 - AWS Marketplace listings: Zixi Broadcaster, Zixi ZEN Master

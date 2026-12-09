@@ -367,7 +367,7 @@ The rate cards behind every published figure, with their retrieval and the repro
 - Microsoft: [Azure bandwidth pricing](https://azure.microsoft.com/en-us/pricing/details/bandwidth/) and [Azure Front Door pricing](https://azure.microsoft.com/en-us/pricing/details/frontdoor/).
 - Google Cloud: [network pricing](https://cloud.google.com/vpc/network-pricing) and [Cloud CDN pricing](https://cloud.google.com/cdn/pricing).
 - [Bunny.net pricing](https://bunny.net/pricing/) and [Fastly pricing](https://www.fastly.com/pricing).
-- Cloudflare, [MoQ: Refactoring the Internet's real-time media stack](https://blog.cloudflare.com/moq/).
+- Cloudflare, [MoQ: Refactoring the Internet's real-time media stack](https://blog.cloudflare.com/moq/), August 2025.
 - RFC 8216, [HTTP Live Streaming](https://www.rfc-editor.org/rfc/rfc8216), and [HTTP Live Streaming 2nd Edition](https://datatracker.ietf.org/doc/draft-pantos-hls-rfc8216bis/), the Internet-Draft revising it.
 - ETSI TS 103 285, [DVB-DASH](https://www.etsi.org/deliver/etsi_ts/103200_103299/103285/).
 - ITU-R [P.618](https://www.itu.int/rec/R-REC-P.618/), propagation for Earth-space links, and [P.837](https://www.itu.int/rec/R-REC-P.837/), rainfall characteristics.
