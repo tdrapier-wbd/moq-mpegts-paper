@@ -3381,12 +3381,12 @@ z
    </g>
    <g id="PathCollection_15">
     <g clip-path="url(#p0010)">
-     <use xlink:href="#m0005" x="627.92498" y="407.628098" style="fill: #55a868; stroke: #55a868; stroke-width: 1.5"/>
+     <use xlink:href="#m0005" x="628.232752" y="407.628098" style="fill: #55a868; stroke: #55a868; stroke-width: 1.5"/>
     </g>
    </g>
    <g id="text_51">
     <!-- 0.083 -->
-    <g style="fill: #404040" transform="translate(635.92498 409.706223) scale(0.08 -0.08)">
+    <g style="fill: #404040" transform="translate(636.232752 409.706223) scale(0.08 -0.08)">
      <use xlink:href="#DejaVuSans-13"/>
      <use xlink:href="#DejaVuSans-11" transform="translate(63.625 0)"/>
      <use xlink:href="#DejaVuSans-13" transform="translate(95.40625 0)"/>
