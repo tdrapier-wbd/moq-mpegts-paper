@@ -6,7 +6,7 @@ Each slot is judged once it is older than the window: carried by both legs, iden
 one leg only, or by neither (a slot the merge lacks). Prints one JSON line per interval with the
 interval's counts and the running totals; a leg's silence shows as its count not moving.
 
-Usage: t88-pair-grade.py [--a 5101] [--b 5102] [--window-s 5] [--interval-s 60] [--seconds N]
+Usage: t88-pair-grade.py [--a 5101] [--b 5102] [--window-s 5] [--interval-s 60] [--seconds N] [--header]
 """
 
 import argparse
@@ -38,7 +38,9 @@ def main():
 	ap.add_argument("--window-s", type=float, default=5.0)
 	ap.add_argument("--interval-s", type=float, default=60.0)
 	ap.add_argument("--seconds", type=float, default=0.0)
+	ap.add_argument("--header", action="store_true", help="compare the marker, payload type, timestamp and SSRC as well as the payload")
 	args = ap.parse_args()
+	body = (lambda d: d[1:2] + d[4:]) if args.header else (lambda d: d[RTP_HEADER:])
 
 	sel = selectors.DefaultSelector()
 	for leg, port in (("a", args.a), ("b", args.b)):
@@ -99,7 +101,7 @@ def main():
 					continue  # later than the window: the merge has moved on
 				interval[leg] += 1
 				slot = slots.setdefault(ext, [now, None, None])
-				slot[1 if leg == "a" else 2] = hashlib.blake2b(data[RTP_HEADER:], digest_size=8).digest()
+				slot[1 if leg == "a" else 2] = hashlib.blake2b(body(data), digest_size=8).digest()
 		if now >= next_report:
 			for k, v in judge(now).items():
 				interval[k] += v

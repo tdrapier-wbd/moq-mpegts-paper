@@ -26,7 +26,9 @@
 #
 # Env: SECS (120), KILL_AT (40), DARK_S (3), LATE (8), LOSS (0.01), LOSS_S (20), SKEW_MS (40),
 #      DELAY (2s), FOLLOW (30s), RESTART_S (2), PORT (4690: relays PORT, PORT+1; proxy PORT+2),
-#      SSRC (538968071), RATE (CLIP's exact rate, b/s; default 9945951, contrib-10m's), OUT (/tmp/t90).
+#      SSRC (538968071), RATE (CLIP's exact rate, b/s; default 9945951, contrib-10m's), OUT (/tmp/t90),
+#      LEG_OPTS (extra export options on both legs, e.g. "--stitch"; global flags are refused here),
+#      RELAY_OPTS (extra relay options, e.g. "--quic-idle-timeout 2s").
 set -uo pipefail
 
 H=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -50,6 +52,8 @@ PORT=${PORT:-4690}
 SSRC=${SSRC:-538968071}
 RATE=${RATE:-9945951}
 OUT=${OUT:-/tmp/t90}/$LABEL-$CELL
+LEG_OPTS=${LEG_OPTS:-}
+RELAY_OPTS=${RELAY_OPTS:-}
 BC=t90.$CELL.$$
 
 case "$CELL" in
@@ -116,7 +120,7 @@ echo "=== $(date -u) t90-rtp-pair $LABEL cell $CELL ==="
 	moq_record_build "$BIN/moq" "$BIN/moq-relay"
 	cat "$BIN.sha" 2>/dev/null || echo "sha: no sidecar for $BIN"
 	tsp --version 2>&1 | head -1
-	echo "clip: $CLIP rate $RATE; ${SECS}s; importers $((TWO + 1)); delay A ${DELAY_MS}ms B $B_DELAY; ssrc A $SSRC B $B_SSRC; rtp-rate A $RATE B $B_RATE; follow $FOLLOW; restart ${RESTART_S}s"
+	echo "clip: $CLIP rate $RATE; ${SECS}s; importers $((TWO + 1)); delay A ${DELAY_MS}ms B $B_DELAY; ssrc A $SSRC B $B_SSRC; rtp-rate A $RATE B $B_RATE; follow $FOLLOW; restart ${RESTART_S}s; leg options '$LEG_OPTS'; relay options '$RELAY_OPTS'"
 	echo "event at ${KILL_AT}s: dark ${DARK_S}s, late ${LATE}s, loss $LOSS for ${LOSS_S}s"
 } | tee "$OUT/build.txt"
 
@@ -165,13 +169,13 @@ supervise() {
 	PIDS+=("$!")
 }
 relay() { # $1 name, $2 port
-	supervise "relay-$1" "exec '$BIN/moq-relay' ${RELAY_BIND[*]} 127.0.0.1:$2 ${RELAY_TLS[*]} localhost ${RELAY_AUTH[*]@Q} ${RELAY_GSO[*]} --log-level warn"
+	supervise "relay-$1" "exec '$BIN/moq-relay' ${RELAY_BIND[*]} 127.0.0.1:$2 ${RELAY_TLS[*]} localhost ${RELAY_AUTH[*]@Q} ${RELAY_GSO[*]} $RELAY_OPTS --log-level warn"
 }
 importer() { # $1 name, $2 UDP port, $3 relay URL
 	supervise "import-$1" "tsp --initial-input-packets 7 -I ip -b 4000000 $2 -O file - 2>>'$OUT/import-$1.tsp.log' | '$BIN/moq' ${MOQ_DIAL[*]} '$3' --broadcast '$BC' import ts --passthrough"
 }
 leg() { # $1 name, $2 relay URL, $3 RTP port, $4 delay, $5 ssrc, $6 rate
-	supervise "leg-$1" "exec '$BIN/moq' ${MOQ_DIAL[*]} '$2' --broadcast '$BC' export ts --passthrough ${MOQ_LAT[*]} $4 ${MOQ_FOLLOW[*]} $FOLLOW --rtp udp://127.0.0.1:$3 --rtp-rate $6 --ssrc $5"
+	supervise "leg-$1" "exec '$BIN/moq' ${MOQ_DIAL[*]} '$2' --broadcast '$BC' export ts --passthrough ${MOQ_LAT[*]} $4 ${MOQ_FOLLOW[*]} $FOLLOW --rtp udp://127.0.0.1:$3 --rtp-rate $6 --ssrc $5 $LEG_OPTS"
 	stamp "${1}_start"
 }
 child() { cat "$OUT/$1.pid" 2>/dev/null; }

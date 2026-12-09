@@ -1,6 +1,6 @@
 # T90 — An ST 2022-7 pair from the export's own RTP
 
-**State: Part A running on `main` `82b50d4111`.** Hypotheses and criteria are fixed below. Part B needs Part A's pass and the live feed's exact rate; Part C, the receiving site's IRDs, needs Part B's pass and the author's handover.
+**State: Part A graded on `main` `82b50d4111`: the pair merges with nothing lacking through every event tried, across independent importers and relays; a PCR step back costs both legs the same ~60 ms. Part B is running on the live feed over SRT; Part C, the receiving site's IRDs, waits on Part B and the author's handover.**
 
 ## Objective
 
@@ -21,8 +21,8 @@ This test asks whether two such exports make a pair that a 2022-7 receiver merge
 
 - **Build.** `main` at or after the merge of the RTP export, built with the campaign's recipe, both legs and the importers on the same build; the relays on that build or the standing units' where Part B reads them.
 - **Part A.** The laptop, loopback, no privilege (`lab/scripts/t90-rtp-pair.sh`): the campaign's 10 Mb/s clip, constant-rate at 9,945,951 b/s with PCRs at most 25 ms apart, played by `tsp -P regulate --pcr-synchronous` and fanned out over UDP to the importers. Leg B's export reaches its relay through a UDP proxy that drops its QUIC datagrams both ways on demand, for the blackout and the loss. Importers, relay B and the exports run under a supervisor that restarts each 2 s after it exits, as a service manager would. Both legs into one capture, graded by `t90-grade.py`.
-- **Part B.** The live feed: the primary and the secondary each import the contribution from their own SRT session into their own relay, so the two chains share only the source. The exports run on one receive host, one reading each relay, each leg to its own port; on the tertiary, so the clocks and the capture are one machine's.
-- **Part C.** The receiving site's receive host and IRDs: two exports, one per relay, each to one of the IRD's two inputs, in its 2022-7 mode.
+- **Part B.** The live feed as the receiving site gets it (`lab/scripts/t90-partb.sh`). One AWS MediaConnect flow sends the contribution as two SRT outputs, one to the primary and one to the secondary; each host runs a test relay and importers on the build beside the standing units, reading the same local copy. Each leg is an export of a test relay sending its RTP to loopback, where `srt-live-transmit` carries each datagram in one SRT packet to the tertiary, as the hand-off to the site will. The tertiary turns the four SRT legs back into RTP for two live pair graders (`t88-pair-grade.py --header`), so the clocks and the grading are one machine's. Two scenarios run at once: **S1**, each relay imports its own host's SRT copy, so the chains share only the flow; **S2**, the primary's copy imported twice, once into each relay, so the chains share one SRT session. Leg A of each scenario is an export of the primary's relay; leg B of the secondary's. Every client and relay runs `--quic-idle-timeout 2s`, and the exports `--follow 30s --stitch`, from Part A's `relay-fast` and `import-fast` cells.
+- **Part C.** The receiving site's receive host and IRDs, through its SRT edge: [the trial kit](kits/t90/README.md) asks how the IRD's two inputs connect, and either lets the edge pass each leg's RTP header through to the IRD's 2022-7 inputs or merges at the edge.
 
 ## Procedure
 
@@ -45,12 +45,13 @@ This test asks whether two such exports make a pair that a 2022-7 receiver merge
 | `ssrc` | two importers | leg B under another `--ssrc` |
 | `rate` | two importers | leg B's `--rtp-rate` 1 % high |
 | `skew` | two importers | leg B's `--delay` 40 ms, then 300 ms, longer |
+| `relay-fast`, `import-fast` | two importers | as `relay` and `import`, the relays at `--quic-idle-timeout 2s` and the exports under `--stitch` |
 
-**Part B**, after Part A passes: the two legs for 24 h under the live pair grader (`t88-pair-grade.py`), then on leg B, one at a time with 10 min between them, `kill`, `blackout` (its relay's host's path dropped for 3 s) and `relay`, then the same on leg A.
+**Part B**, after Part A passes: both scenarios for 24 h, then on each scenario's leg B, one at a time with 10 min between them, `kill` (the export), `srt` (its SRT sender blocked for 3 s, then 30 s), `relay` and `import`, then the same on leg A. An event on the primary's relay or importer reaches both scenarios' leg A, so S2's leg B is the scenario's only event on the secondary's chain.
 
-**Part C**, after Part B passes: the receiving site's procedure, written as T88's package is, handed over by the author. Each leg alone first (the IRD locks and decodes each); then both, in 2022-7 mode, for 72 h; then each failure of Part B on each leg in turn, the IRD's 2022-7 counters and its TR 101 290 log read after each.
+**Part C**, after Part B passes: [the trial kit](kits/t90/README.md), handed over by the author. Each leg alone first (the IRD locks and decodes each); then both, in 2022-7 mode, for 72 h; then each failure of Part B on each leg in turn, the IRD's 2022-7 counters and its TR 101 290 log read after each.
 
-**Grading.** Parts A and B record both legs' datagrams in one capture. `t55-grade.py` pairs them by sequence number (identity), by payload (content) and merges them as a 2022-7 receiver does, at the class's window; the merged stream is checked for continuity and against the source's packet order. The pair grader counts each slot as carried by both legs identically, by both differently, by one, or by neither. The time to regain protection runs from the event's end to the first slot both legs carry again.
+**Grading.** Part A records both legs' datagrams in one capture; `t90-grade.py` pairs them by sequence number, compares header and payload, merges them as a 2022-7 receiver does, and checks the merged stream for continuity and gaps against the play-out. Part B's live grader keeps counters only. Both count each slot as carried by both legs identically, by both differently, by one, or by neither. The time to regain protection runs from the event's end to the first slot both legs carry again.
 
 ## Pass criteria, fixed before running
 
@@ -59,11 +60,52 @@ This test asks whether two such exports make a pair that a 2022-7 receiver merge
 3. **H4:** `loop` meets criterion 2 across each step back, and both legs log the re-anchoring.
 4. **H5:** in `ssrc` every datagram of leg B differs from leg A's in its SSRC alone, which a receiver checking the SSRC refuses; in `rate` leg B's export fails with the rate error and sends nothing it numbers apart from leg A.
 5. **H6:** at equal delays the skew's 99th percentile is within 50 ms on Part A and Part B; in `skew` it follows the added delay within 5 ms.
-6. **Part B:** criteria 1 and 2 over the 24 h and through each event, with the reconnect time of each recorded.
+6. **Part B:** in each scenario, criteria 1 and 2 over the 24 h and through each event, the SRT hop included, with the reconnect time of each recorded.
 7. **Part C:** the IRD reports both legs present and merging; over 72 h no TR 101 290 priority 1 or 2 error that the untouched contribution beside it does not also show; and no event on one leg is seen on the IRD's decoded output or its error log.
 
 ## Limits, stated in advance
 
 - One clip and one live feed, both a single programme. The receiver in Parts A and B is a model of a 2022-7 merge, not a device; Part C is the device.
-- Both legs of Parts B and C leave one host. The export sends from the system's default interface, so legs bound for the IRD's two inputs on two networks need a route per destination, or two hosts; Part C's procedure asks the site how its inputs connect before choosing.
+- SRT carries the RTP datagram, not the transport stream: an SRT edge that strips the header, removes null packets or re-multiplexes ends the pair at the edge. `tsp -I ip` strips RTP headers, so the carriage is `srt-live-transmit`. Part B's tertiary stands in for the site's edge and is not the edge.
 - The export counts PCR wraps from the wall clock, so each host's clock must be within a minute of the other's: Part C's procedure checks time sync before the legs start.
+
+## Results
+
+**Part 0.** The live feed runs at 25,000,000 b/s on its PCR (361 s of the primary's copy, bytes over PCR time between the first and last PCR: 25,000,000.001 b/s); every PCR lies within 28 ns of that constant-rate line, PCRs are at most 25.1 ms apart, and the multiplex carries no null packets. Parts B and C run `--rtp-rate 25000000`.
+
+**Part A**, `main` `82b50d4111`, three runs a cell, about 106,000 slots a run at 945 datagrams/s. Lacking is the merge's count of slots neither leg carried; leg B's unprotected time is its run of slots only leg A carried, over the datagram rate.
+
+| Cell | Differing slots | Lacking | Leg B unprotected | Skew p99 |
+| --- | --- | --- | --- | --- |
+| `costart`, `split`, `late` | 0 | 0 | none | 0.1–4.0 ms |
+| `kill` | 0 | 0 | 4.1 s (2 s restart, 2 s delay) | 3.7–4.6 ms |
+| `stall` 1 s, 5 s | 0 | 0 | 1.1 s, 5.2 s; protected again 0.14–0.20 s after `SIGCONT` | 2.4–3.6 ms |
+| `blackout` 3 s | 0 | 0 | 1.27 s; protected again 0.22–0.26 s after the path returns | 2.8–3.2 ms |
+| `relay` | 0 | 0 | 11.7–12.9 s, from 2 s after the kill | 3.5–18.5 ms |
+| `import` | 0 | 0 | 15.6 s, from 2 s after the kill | 2.8–5.4 ms |
+| `relay-fast` | 0 | 0 | 1.4–1.5 s, from 2 s after the kill | 2.7–3.5 ms |
+| `import-fast` | 0 | 0 | 2.7–2.8 s, from 2 s after the kill | 6.6–6.8 ms |
+| `loss` 1 %, 5 % for 20 s | 0 | 0 | none | 2.8–3.5 ms |
+| `loop` | 0 | 0 at the merge; 3 gaps of about 395 packets in both legs | none | 3.1–5.4 ms |
+| `ssrc` | every slot, in the SSRC alone | 0 (10 in one run, in both legs) | — | 3.2–5.3 ms |
+| `rate` | leg B sends nothing | — | all; the export exits on the rate error about 30 times | — |
+| `skew` +40 ms, +300 ms | 0 | 0 | none | 43.8–44.2 ms, 303.2–304.2 ms |
+
+- **Identity holds across independent chains.** `split` and the event cells, two importers and two relays, carry the same datagrams under the same numbers as `costart`: no slot both legs carried differed in any run but `ssrc`'s.
+- **The leg's outage is its chain's detection time.** An export killed or stalled costs its restart and its delay. A relay or an importer killed costs the 10 s QUIC idle timeout before the export notices, plus a reconnect; after an import's restart the replacement publisher is another identity, which `--follow` without `--stitch` refuses, so the export exits and its supervisor restarts it. The delay buffer covers the first 2 s of each. The merge covered all of it. In `relay-fast` and `import-fast` the relays run `--quic-idle-timeout 2s`, which every session to them takes, and the exports `--stitch`: the leg's outage falls to 1.4 s and 2.8 s, the export riding the replacement publisher without exiting.
+- **A clock step back costs both legs the same hole.** At each of the play-out's three loops both legs re-anchor and number alike, and both withhold the same packets between the step and their eighth PCR after it (about 60 ms): the merge has the source's discontinuity plus that hole, not a leg's.
+- **Recovered loss is invisible.** At 1 % and 5 % on leg B's MoQ path QUIC delivered everything within the 2 s delay; the branch of H3 where loss outlasts the delay was reached only through `blackout`, whose leg resumed 0.22–0.26 s after its path did.
+- The 10 slots lacking in one `ssrc` run were lacking from both legs and from the importers' input; they are the laptop's fan-out, not the export.
+- Each export's release clock logs 90–200 ppm against the laptop's play-out; both legs read the same clock and the skew does not move.
+
+## Grading
+
+| Criterion | Verdict |
+| --- | --- |
+| 1, identity | **Met.** |
+| 2, events | **Met** with the leg's `--delay` counted in its reconnect time, which the criterion as written omits: protection returned within 0.14–0.26 s of each stall's and blackout's end, within 4.1 s of a killed export (2 s restart, 2 s delay), and within the idle timeout and a reconnect for a relay or importer (3.5 s and 4.8 s after the kill at a 2 s timeout); the merge lacked nothing. |
+| 3, clock break | **Not met as written.** Both legs re-anchor and keep merging, but the merge loses the ~60 ms both legs withhold after each step back. That is the export's documented behaviour at a step; a receiver sees it as the source's discontinuity, slightly widened. |
+| 4, refusal | **Met.** |
+| 5, skew | **Met** on Part A. |
+| 6, Part B | Running on `82b50d4111`. |
+| 7, Part C | Waiting on Part B and the author's handover. |

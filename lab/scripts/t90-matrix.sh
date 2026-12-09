@@ -6,6 +6,8 @@
 #   BIN=<moq dir> CLIP=<ts> LOOP_CLIP=<short ts> t90-matrix.sh <root>
 #
 # Env: RUNS (3), CELLS (all; a space-separated subset of the names below), KEEP (1 keeps every capture).
+# The `-fast` cells run their legs with `--stitch` and their relays with a 2 s QUIC idle timeout, which
+# every session to them takes (each end uses the smaller).
 set -uo pipefail
 
 H=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -31,6 +33,8 @@ SPECS=(
 	"rate rate"
 	"skew40 skew SKEW_MS=40"
 	"skew300 skew SKEW_MS=300"
+	"relay-fast relay"
+	"import-fast import"
 )
 mkdir -p "$ROOT"
 echo "=== $(date -u) t90-matrix: $RUNS passes into $ROOT ==="
@@ -40,8 +44,10 @@ for r in $(seq 1 "$RUNS"); do
 		[ -n "${CELLS:-}" ] && [[ " $CELLS " != *" $name "* ]] && continue
 		label="r$r-$name"
 		echo "--- $(date -u +%H:%M:%S) $label"
+		fast=()
+		case "$name" in *-fast) fast=(LEG_OPTS="--stitch" RELAY_OPTS="--quic-idle-timeout 2s") ;; esac
 		# shellcheck disable=SC2086 # envs is a list of assignments
-		env CELL="$cell" BIN="$BIN" CLIP="$CLIP" OUT="$ROOT" $envs "$H/t90-rtp-pair.sh" "$label" >"$ROOT/$label.log" 2>&1
+		env CELL="$cell" BIN="$BIN" CLIP="$CLIP" OUT="$ROOT" "${fast[@]}" $envs "$H/t90-rtp-pair.sh" "$label" >"$ROOT/$label.log" 2>&1
 		dir="$ROOT/$label-$cell"
 		python3 "$H/t90-grade.py" "$dir" --json "$dir/grade.json" >/dev/null 2>"$dir/grade.err"
 		python3 - "$dir" "$name" "$r" "$KEEP" "$ROOT/summary.jsonl" <<'PY'

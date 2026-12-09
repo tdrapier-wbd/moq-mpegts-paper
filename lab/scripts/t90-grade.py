@@ -190,15 +190,34 @@ def main():
 		"max": round(max(skew), 2) if skew else None,
 	}
 
-	# After each event on leg B: when leg B next carries a slot identical to leg A's.
-	ident_b = sorted(ib[k][0] for k in both if ia[k][1] == ib[k][1])
+	# After each event on leg B, its outage: the first run of slots only leg A carries that leg A
+	# sent after the event, which starts late by whatever leg B's export still held. Protection
+	# is regained at the next slot both legs carry identically.
+	order = []
+	if both:
+		for k in sorted(set(ia) | set(ib)):
+			if first <= k <= last:
+				pa, pb = ia.get(k), ib.get(k)
+				st = "both" if pa and pb and pa[1] == pb[1] else "a_only" if pa and not pb else "other"
+				order.append((pa[0] if pa else pb[0], st))
 	protection = []
 	for name, t in events:
-		if not name.startswith("b_") or name in ("b_stop", "b_dark", "b_loss"):
+		if not name.startswith("b_") or name in ("b_cont", "b_light", "b_clear"):
 			continue
-		j = bisect.bisect_left(ident_b, t)
-		back = ident_b[j] - t if j < len(ident_b) else None
-		protection.append({"event": name, "regained_s": round(back, 3) if back is not None else None})
+		i = next((n for n, (ta, st) in enumerate(order) if ta >= t and st == "a_only"), None)
+		if i is None or order[i][0] - t > 30:
+			protection.append({"event": name, "unprotected_s": 0.0, "regained_s": 0.0})
+			continue
+		j = i
+		while j < len(order) and order[j][1] == "a_only":
+			j += 1
+		back = next((ta for ta, st in order[j:] if st == "both"), None)
+		protection.append({
+			"event": name,
+			"outage_starts_s": round(order[i][0] - t, 3),
+			"unprotected_s": round((j - i) / dps, 3),
+			"regained_s": round(back - t, 3) if back is not None else None,
+		})
 	res["protection"] = protection
 
 	exits = {}
