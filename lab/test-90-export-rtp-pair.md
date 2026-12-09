@@ -1,12 +1,12 @@
 # T90 — An ST 2022-7 pair from the export's own RTP
 
-**State: Part A graded on `main` `82b50d4111`: the pair merges with nothing lacking through every event tried, across independent importers and relays; a PCR step back costs both legs the same ~60 ms. Part B is running on the live feed over SRT; Part C, the receiving site's IRDs, waits on Part B and the author's handover.**
+**State: Part A graded on `main` `82b50d4111`: the pair merges with nothing lacking through every event tried, across independent importers and relays; a PCR step back costs both legs the same ~60 ms. Part B is running on the live feed over SRT; Part D, each chain cross-coupled to the other's as a standby, and Part C, the receiving site's IRDs, wait on Part B.**
 
 ## Objective
 
 [T12](test-12-dual-path-handoff.md) and [T55](test-55-tsp-rtp-legs.md) made 2022-7 pairs from passthrough exports by putting a stream-clocked pacer behind each one: the pair merged through a late join, a kill and a stall because the pacer numbered each datagram by its place on the source's timeline. Upstream now does that inside the export: `--rtp udp://HOST:PORT` places each datagram of seven packets on the source's PCR at `--rtp-rate`, numbers and stamps it from that place and the wall clock's count of PCR wraps, and withholds any datagram it cannot place as its partner would. Its documentation promises the same datagrams from exports that read the source through **independent importers and relays**, which no pacer-based pair here was asked to show.
 
-This test asks whether two such exports make a pair that a 2022-7 receiver merges hitlessly, through every failure of one chain, from the importer to the RTP path, and then whether a hardware IRD at the receiving site agrees. It decides whether the export alone, with no pacer, serves [Architecture](../docs/architecture.md) §5's active/active route, and what the receiving site is handed for its 2022-7 trial ([T88](test-88-unaided-receiver-install.md), P0-k).
+This test asks whether two such exports make a pair that a 2022-7 receiver merges hitlessly, through every failure of one chain, from the importer to the RTP path; whether a chain that fails can be covered from the other's so that the pair is protected again while the failure lasts; and then whether a hardware IRD at the receiving site agrees. It decides whether the export alone, with no pacer, serves [Architecture](../docs/architecture.md) §5's active/active route, and what the receiving site is handed for its 2022-7 trial ([T88](test-88-unaided-receiver-install.md), P0-k).
 
 ## Hypotheses, fixed before running
 
@@ -16,12 +16,16 @@ This test asks whether two such exports make a pair that a 2022-7 receiver merge
 - **H4, clock break.** A source whose PCR steps back (a looped playout) re-anchors both legs alike: the numbers jump back together and the pair keeps merging.
 - **H5, refusal.** A leg with a different `--ssrc` is not merged, and one with a `--rtp-rate` off the multiplex's fails rather than send numbers its partner does not.
 - **H6, skew.** The legs' arrival skew at equal numbers is the difference of their `--delay` plus their path difference, so equal delays fit a Class B receiver (50 ms) and the skew is set, not drawn at random as on the segmented pair ([T59](test-59-segmented-1plus1-cloudfront.md)).
+- **H7, cross-coupled recovery.** With each chain's importer and export also joined to the other chain's relay as a standby, a leg whose own input, importer or relay is lost, hung or held down reads the other chain's publisher within its detection time plus a re-anchor, and is protected again while the failed element stays down; it returns to its own chain once that element does. Without the cross-links it stays unprotected until the element returns.
+- **H8, independence under coupling.** The cross-links carry nothing at rest: each leg reads its own chain's publisher, so a fault on one chain costs the other leg nothing, and while both legs read one publisher their datagrams stay identical.
+- **H9, build diversity.** Two exports on different builds of `main`, both carrying the RTP export, send identical datagrams, so the chains can be upgraded one at a time and need not share a build's faults.
 
 ## Environment
 
 - **Build.** `main` at or after the merge of the RTP export, built with the campaign's recipe, both legs and the importers on the same build; the relays on that build or the standing units' where Part B reads them.
 - **Part A.** The laptop, loopback, no privilege (`lab/scripts/t90-rtp-pair.sh`): the campaign's 10 Mb/s clip, constant-rate at 9,945,951 b/s with PCRs at most 25 ms apart, played by `tsp -P regulate --pcr-synchronous` and fanned out over UDP to the importers. Leg B's export reaches its relay through a UDP proxy that drops its QUIC datagrams both ways on demand, for the blackout and the loss. Importers, relay B and the exports run under a supervisor that restarts each 2 s after it exits, as a service manager would. Both legs into one capture, graded by `t90-grade.py`.
 - **Part B.** The live feed as the receiving site gets it (`lab/scripts/t90-partb.sh`). One AWS MediaConnect flow sends the contribution as two SRT outputs, one to the primary and one to the secondary; each host runs a test relay and importers on the build beside the standing units, reading the same local copy. Each leg is an export of a test relay sending its RTP to loopback, where `srt-live-transmit` carries each datagram in one SRT packet to the tertiary, as the hand-off to the site will. The tertiary turns the four SRT legs back into RTP for two live pair graders (`t88-pair-grade.py --header`), so the clocks and the grading are one machine's. Two scenarios run at once: **S1**, each relay imports its own host's SRT copy, so the chains share only the flow; **S2**, the primary's copy imported twice, once into each relay, so the chains share one SRT session. Leg A of each scenario is an export of the primary's relay; leg B of the secondary's. Every client and relay runs `--quic-idle-timeout 2s`, and the exports `--follow 30s --stitch`, from Part A's `relay-fast` and `import-fast` cells.
+- **Part D.** Part B's S1 hosts and hand-off, the two SRT outputs of the one flow standing in for the two geo-diverse multicast hand-offs production takes from its WAN. Each importer publishes the broadcast to its own relay and, over a link priced as a standby (`--cluster-connect` with a high `cost`), to the other's; each export joins its own relay and, priced the same, the other's, under `--cluster-standby --stitch`. The standby moves a track only to another route to the same publisher, so a relay lost or hung is ridden on the same publisher through the other relay, and a publisher lost is followed to the other chain's as a replacement. A publisher whose input stops must therefore withdraw: each importer reads its input through a forwarder (`tsp -I ip … -O ip`) and exits after 1 s without packets (`--receive-timeout 1000`). The control is Part B's S1, uncoupled. H9 runs on the laptop as Part A's `split`, leg B's importer, relay and export on a second build of `main`.
 - **Part C.** The receiving site's receive host and IRDs, through its SRT edge: [the trial kit](kits/t90/README.md) asks how the IRD's two inputs connect, and either lets the edge pass each leg's RTP header through to the IRD's 2022-7 inputs or merges at the edge.
 
 ## Procedure
@@ -49,6 +53,8 @@ This test asks whether two such exports make a pair that a 2022-7 receiver merge
 
 **Part B**, after Part A passes: both scenarios for 24 h, then on each scenario's leg B, one at a time with 10 min between them, `kill` (the export), `srt` (its SRT sender blocked for 3 s, then 30 s), `relay` and `import`, then the same on leg A. An event on the primary's relay or importer reaches both scenarios' leg A, so S2's leg B is the scenario's only event on the secondary's chain.
 
+**Part D**, after Part B, on the coupled topology and the uncoupled control side by side: 1 h at rest, each export's log naming the publisher it reads; then on chain A, then chain B, 10 min apart, each element held down 5 min before it returns: `input` (the importer's forwarder stopped with `SIGSTOP`), `import` (the importer killed), `relay` (the relay killed), `hang` (the relay stopped with `SIGSTOP`, its sessions open), `chain` (importer and relay together, standing in for a lost site). Then `builds` on the laptop, three runs, leg B on a second build, and `kill` with leg B restarted onto it, as a staggered upgrade.
+
 **Part C**, after Part B passes: [the trial kit](kits/t90/README.md), handed over by the author. Each leg alone first (the IRD locks and decodes each); then both, in 2022-7 mode, for 72 h; then each failure of Part B on each leg in turn, the IRD's 2022-7 counters and its TR 101 290 log read after each.
 
 **Grading.** Part A records both legs' datagrams in one capture; `t90-grade.py` pairs them by sequence number, compares header and payload, merges them as a 2022-7 receiver does, and checks the merged stream for continuity and gaps against the play-out. Part B's live grader keeps counters only. Both count each slot as carried by both legs identically, by both differently, by one, or by neither. The time to regain protection runs from the event's end to the first slot both legs carry again.
@@ -62,12 +68,16 @@ This test asks whether two such exports make a pair that a 2022-7 receiver merge
 5. **H6:** at equal delays the skew's 99th percentile is within 50 ms on Part A and Part B; in `skew` it follows the added delay within 5 ms.
 6. **Part B:** in each scenario, criteria 1 and 2 over the 24 h and through each event, the SRT hop included, with the reconnect time of each recorded.
 7. **Part C:** the IRD reports both legs present and merging; over 72 h no TR 101 290 priority 1 or 2 error that the untouched contribution beside it does not also show; and no event on one leg is seen on the IRD's decoded output or its error log.
+8. **H7:** in every Part D event the coupled merge lacks nothing, and the leg on the failed chain is protected again within 5 s of the event while its element stays down; in the control it stays unprotected for the 5 min. On the element's return the leg reads its own chain again, and the merge lacks nothing across the move.
+9. **H8:** at rest each leg reads its own chain's publisher; through each event on one chain the other leg's slots are all carried; no slot both legs carry differs, during the events as at rest.
+10. **H9:** in `builds` no slot both legs carry differs, and the staggered `kill` meets criterion 2.
 
 ## Limits, stated in advance
 
 - One clip and one live feed, both a single programme. The receiver in Parts A and B is a model of a 2022-7 merge, not a device; Part C is the device.
 - SRT carries the RTP datagram, not the transport stream: an SRT edge that strips the header, removes null packets or re-multiplexes ends the pair at the edge. `tsp -I ip` strips RTP headers, so the carriage is `srt-live-transmit`. Part B's tertiary stands in for the site's edge and is not the edge.
 - The export counts PCR wraps from the wall clock, so each host's clock must be within a minute of the other's: Part C's procedure checks time sync before the legs start.
+- Part D's two inputs are two outputs of one flow, byte-identical by construction and sharing the flow's faults. Production's two multicast hand-offs at two sites merge only if they too carry the same bytes, from one encoder output with nothing re-multiplexing between; that is checked on them as Part 0 checks the rate, not here. Both hosts are in one region, and a whole host is not stopped (the standing units run on it): `chain` stands in for a lost site.
 
 ## Results
 
@@ -109,3 +119,4 @@ This test asks whether two such exports make a pair that a 2022-7 receiver merge
 | 5, skew | **Met** on Part A. |
 | 6, Part B | Running on `82b50d4111`. |
 | 7, Part C | Waiting on Part B and the author's handover. |
+| 8–10, Part D | Designed; runs after Part B. |
