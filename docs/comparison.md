@@ -273,7 +273,7 @@ Every stage has open implementations options:
 
 ### 9.3 MoQ implementations
 
-**Only** `moq-dev` **does any of the broadcast-specific layer**: its export paces a CBR source to a conformant wire (§9.2), and its importer counts TR 101 290 errors. A taker can install the counters from the current release; the media-aware export's pacing on its own PCR is not yet released. The table is assessed from repositories and public documentation.
+**Only** `moq-dev` **does any of the broadcast-specific layer**: its export paces a CBR source to a conformant wire (§9.2; unreleased on the media-aware lane), and its released importer counts TR 101 290 errors. The table is assessed from repositories and public documentation.
 
 |  | `moq-dev` | `moq2ts` / `moqxr` | Cloudflare `moq-rs` |
 | --- | --- | --- | --- |
@@ -289,7 +289,7 @@ Transparent carriage is no longer single-vendor, but **transparent is not always
 
 **Two open implementations subscribe to whole-TS carriage**: `moq-dev`'s whole-multiplex import and the export writing its bytes back out ([Evidence](../lab/evidence.md) §3.1), and `moq2ts`'s console receiver, unpaced, so needing a pacer before an IRD. `moq-dev`'s "verbatim" tracks carry undecoded PIDs one per track inside the media-aware lane. Byte-faithful carriage is measured on two implementations, a few runs each. `moq-relay` carries `moq2ts`'s pair byte for byte on drafts 22 and 18, and `moq-dev` and moq5 interoperate at the byte both ways, but neither stack's catalog finds the other's TS track ([Evidence](../lab/evidence.md) §3.7).
 
-**Operational maturity favours segmented HTTP decisively**, by reasoning and measurement: mature multi-vendor tooling and staff skills against a pre-1.0 ecosystem, whose cost is in following upstream. A breaking change reached a rig about weekly, two of nine silently, so each upgrade needs an audit ([T54](../lab/test-54-dependency-risk.md)).
+**Operational maturity favours segmented HTTP decisively**, by reasoning and measurement: mature multi-vendor tooling and staff skills against a pre-1.0 ecosystem. A breaking change reached a rig about weekly, two of nine silently, so each upgrade needs an audit ([T54](../lab/test-54-dependency-risk.md)).
 
 ---
 
