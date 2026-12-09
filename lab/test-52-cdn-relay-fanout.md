@@ -344,7 +344,7 @@ From `cd560bde5e` the publisher gave the catalog a zero max age, which draft 18 
 | node, one thread, v0.3.8 | 3 of 3 | 0 of 10 | 0 of 10 | 1.42–1.44 MB |
 | node, three threads, v0.3.8 | 3 of 3 | 0 of 10 | 0 of 10 | 1.41–1.42 MB |
 
-**A late joiner through moqx reads the catalog again on a `main` with the fix**, on both nodes' release; CDN-relay runs need no longer predate the zero max age.
+**A late joiner through moqx reads the catalog again on a `main` with the fix**, on both nodes' release; CDN-relay runs need no longer predate the zero max age. The fix (`7c2b81692c`) and the client tested are both in `moq-cli` and `moq-relay` 0.22.0, which still speak draft 18; no 0.22 binary has run these trials. The ramps and soaks above stay on `d66c892833`, and a run read against them keeps it.
 
 ## Corrections
 
