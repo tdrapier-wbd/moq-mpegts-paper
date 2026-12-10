@@ -8,11 +8,12 @@
 #   relay   the relay killed, likewise
 #   hang    the relay stopped with SIGSTOP, its sessions open
 #   chain   import and relay together, standing in for a lost site
+#   stall   the importer's reader (`tsp`) stopped with SIGSTOP: the importer stays up and sends nothing
 #
-# Usage, from the laptop: t90-partd-events.sh run [REST_S]   (waits REST_S, default 0, then runs all)
+# Usage, from the laptop: t90-partd-events.sh run [REST_S]   (waits REST_S, default 0, then runs EVENTS)
 #        on a host:       t90-partd-events.sh event NAME HOLD_S
 # Env: PRIMARY, SECONDARY (moq-primary, moq-secondary), D (t90d), C (t90b), GAP_S (600), HOLD_S (300),
-#      HOST_SCRIPT (the hosts' copy, t90d-scripts/t90-partd-events.sh)
+#      EVENTS (input import relay hang chain), HOST_SCRIPT (the hosts' copy, t90d-scripts/t90-partd-events.sh)
 set -euo pipefail
 
 MODE=${1:?run|event}
@@ -42,6 +43,7 @@ if [ "$MODE" = event ]; then
 	relay) relay STOP kill ;;
 	hang) kill -STOP "$(cat "$D/relay.pid")" "$(cat "$C/relay.pid")" ;;
 	chain) importer STOP kill; relay STOP kill ;;
+	stall) kill -STOP "$(child "$D/import.pid" '^tsp')" "$(child "$C/import-s1.pid" '^tsp')" ;;
 	*) echo "unknown event $name" >&2; exit 2 ;;
 	esac
 	sleep "$hold"
@@ -51,6 +53,7 @@ if [ "$MODE" = event ]; then
 	relay) relay CONT ;;
 	hang) kill -CONT "$(cat "$D/relay.pid")" "$(cat "$C/relay.pid")" ;;
 	chain) importer CONT; relay CONT ;;
+	stall) kill -CONT "$(child "$D/import.pid" '^tsp')" "$(child "$C/import-s1.pid" '^tsp')" ;;
 	esac
 	stamp "$name end"
 	exit 0
@@ -58,11 +61,11 @@ fi
 
 [ "$MODE" = run ] || { echo "usage: $0 run [REST_S] | event NAME HOLD_S" >&2; exit 2; }
 PRIMARY=${PRIMARY:-moq-primary} SECONDARY=${SECONDARY:-moq-secondary}
-GAP_S=${GAP_S:-600} HOLD_S=${HOLD_S:-300}
+GAP_S=${GAP_S:-600} HOLD_S=${HOLD_S:-300} EVENTS=${EVENTS:-input import relay hang chain}
 HOST_SCRIPT=${HOST_SCRIPT:-t90d-scripts/t90-partd-events.sh}
 sleep "${2:-0}"
 for host in "$PRIMARY" "$SECONDARY"; do
-	for ev in input import relay hang chain; do
+	for ev in $EVENTS; do
 		echo "$(date -u +%H:%M:%SZ) $host $ev"
 		# shellcheck disable=SC2029
 		ssh "$host" "setsid bash $HOST_SCRIPT event $ev $HOLD_S >>$D/events.log 2>&1 </dev/null &" </dev/null

@@ -30,6 +30,7 @@ COST=${COST:-100}
 SRT_LATENCY=${SRT_LATENCY:-500}
 RESTART_S=${RESTART_S:-2}
 RX_TIMEOUT_MS=${RX_TIMEOUT_MS:-1000}
+LINGER=${LINGER:-0s} # import's default, 30s, keeps an ended input's broadcast routed that long
 HERE=$(cd "$(dirname "$0")" && pwd)
 
 if [ "$ROLE" = down ]; then
@@ -86,7 +87,7 @@ PEERS="https://$SELF:4710/anon?cost=1,https://$OTHER:4710/anon?cost=$COST"
 supervise relay "exec '$BIN/moq-relay' ${RELAY_BIND[*]} $SELF:4710 ${RELAY_TLS[*]} $SELF ${RELAY_AUTH[*]@Q} --quic-idle-timeout $IDLE --quic-congestion-control kbr --log-level warn"
 supervise fwd "exec tsp --initial-input-packets 7 -I ip -b 8000000 --local-address 127.0.0.1 $GROUP -O ip 127.0.0.1:5521"
 sleep 2
-supervise import "tsp -I ip -b 8000000 --receive-timeout $RX_TIMEOUT_MS --local-address 127.0.0.1 5521 -O file - 2>>'$OUT/import.tsp.log' | '$BIN/moq' ${INSECURE[*]} --cluster-connect '$PEERS' --quic-idle-timeout $IDLE --broadcast t90.d import ts --passthrough"
+supervise import "tsp -I ip -b 8000000 --receive-timeout $RX_TIMEOUT_MS --local-address 127.0.0.1 5521 -O file - 2>>'$OUT/import.tsp.log' | '$BIN/moq' ${INSECURE[*]} --cluster-connect '$PEERS' --quic-idle-timeout $IDLE --broadcast t90.d import --linger $LINGER ts --passthrough"
 sleep 5
 supervise "leg-$LEG" "exec '$BIN/moq' ${INSECURE[*]} --cluster-connect '$PEERS' --cluster-standby --quic-idle-timeout $IDLE --broadcast t90.d export ts --passthrough ${MOQ_LAT[*]} $DELAY ${MOQ_FOLLOW[*]} $FOLLOW --stitch --rtp udp://127.0.0.1:$RTP_PORT --rtp-rate $RATE --ssrc $SSRC"
 supervise "srt-$LEG" "exec srt-live-transmit -q udp://:$RTP_PORT 'srt://$PRIV_T:$SRT_PORT?latency=$SRT_LATENCY'"
