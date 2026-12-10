@@ -1,6 +1,6 @@
 # T90 — An ST 2022-7 pair from the export's own RTP
 
-**State: Part A graded on `main` `82b50d4111`: the pair merges with nothing lacking through every event tried, across independent importers and relays; a PCR step back costs both legs the same ~60 ms. Part B's 24 h soak on the live feed over SRT, graded: no slot differed, and the merge lacked only what the source's own PCR steps cost both legs; its events are not yet run. Part D, each chain cross-coupled to the other's as a standby, and Part C, the receiving site's IRDs, wait on them.**
+**State: Part A graded on `main` `82b50d4111`: the pair merges with nothing lacking through every event tried, across independent importers and relays; a PCR step back costs both legs the same ~60 ms. Part B, the live feed over SRT from two availability zones, passed: over 24 h no slot differed and the merge lacked only what the source's own PCR steps cost both legs, and through 17 events on either chain it lacked nothing. Part D, each chain cross-coupled to the other's as a standby, is next; Part C, the receiving site's IRDs, waits on the author's handover.**
 
 ## Objective
 
@@ -120,6 +120,21 @@ This test asks whether two such exports make a pair that a 2022-7 receiver merge
 - **Each export's release clock reported 30–45 ppm** against the feed twice in 33 h, on both hosts in the same minutes, with nothing dropped or trimmed: the source's clock wandering, which a PCR drift alarm downstream sees too.
 - The skew is a 60 s capture of the four legs at the tertiary at hour 33; the live grader keeps no times. The first minute's one-leg slots are the rig starting leg B before leg A.
 
+**Part B events**, the same rig at hours 33–36 (`t90-partb-events.sh`), 17 events 10 min apart. The leg's unprotected time is its scenario's slots carried by the other leg alone in the 10 min after the event, over the datagram rate.
+
+| Event                          | Leg  | S1 unprotected   | S2 unprotected   |
+| ------------------------------ | ---- | ---------------- | ---------------- |
+| `kill`, the export             | B; A | 3.97 s; 3.76 s   | 3.36 s; 3.61 s   |
+| `srt` 3 s                      | B; A | 2.00 s; 2.00 s   | 2.00 s; 2.00 s   |
+| `srt` 30 s                     | B; A | 30.14 s; 30.15 s | 30.14 s; 30.15 s |
+| `relay`, the host's test relay | B; A | 1.34 s; 1.90 s   | 2.45 s; 0.93 s   |
+| `import`, the leg's importer   | B; A | 2.56 s; 2.97 s   | 2.95 s; 2.97 s   |
+
+- **The merge lacked nothing and no slot differed through any event**, in either scenario. Each event cost only its own leg; the other scenario's pair, where the event did not reach it, carried every slot both ways.
+- **An export rides its relay's and its importer's restart.** Only the killed process exited each time; under `--stitch` and a 2 s idle timeout the export reconnected to the restarted relay or followed the replacement publisher. A killed export costs its 2 s restart and its 2 s delay, as on loopback.
+- **SRT recovers part of a short outage and reconnects after a long one.** A 3 s block cost 2.00 s of programme on every leg, the sender retransmitting the last second once the path returned; a 30 s block cost the block, and both `srt-live-transmit` ends reconnected without exiting.
+- `relay` on the primary and `import` of the primary's s1 reach both scenarios' leg A at once; each pair still merged through it on leg B.
+
 ## Grading
 
 | Criterion | Verdict |
@@ -129,6 +144,6 @@ This test asks whether two such exports make a pair that a 2022-7 receiver merge
 | 3, clock break | **Not met as written.** Both legs re-anchor and keep merging, but the merge loses the ~60 ms both legs withhold after each step back. That is the export's documented behaviour at a step; a receiver sees it as the source's discontinuity, slightly widened. |
 | 4, refusal | **Met.** |
 | 5, skew | **Met** on Part A, and on Part B at rest (9.6 and 10.4 ms, one 60 s sample). |
-| 6, Part B | **Met over the 24 h** in both scenarios, the SRT hop included, as criterion 3 reads the source's PCR steps; the events are not yet run. |
-| 7, Part C | Waiting on Part B and the author's handover. |
-| 8–10, Part D | Designed; runs after Part B. |
+| 6, Part B | **Met** in both scenarios, the SRT hop included: over the 24 h, as criterion 3 reads the source's PCR steps, and through each of the 17 events, each leg unprotected for at most its event plus its detection and reconnect (0.9–4.0 s). |
+| 7, Part C | Waiting on the author's handover. |
+| 8–10, Part D | Designed; next. |
