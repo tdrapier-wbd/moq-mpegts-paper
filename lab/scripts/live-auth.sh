@@ -33,6 +33,12 @@ reload() { [ -n "$D" ] || systemctl daemon-reload; }
 own() { [ -n "$D" ] || chown "$@"; }
 exec_start() { grep -m1 '^ExecStart=' "$UNITS/$1" | cut -d= -f2- || true; }
 relay_bin() { exec_start moq-relay.service | sed -nE 's#^(/[^ ]+)/moq-relay .*#\1#p'; }
+# Tokens are signed by the auth server's build: builds after 3c0daa21b refuse the "**" grant.
+auth_bin() {
+	local b
+	b=$(exec_start moq-auth.service | sed -nE 's#^(/[^ ]+)/moq auth .*#\1#p')
+	echo "${b:-$(relay_bin)}"
+}
 sign() { "$BIN/moq" auth sign --key "$D$ETC/live.jwk" --root "$ROOT" "$@"; }
 
 install_auth() {
@@ -118,8 +124,8 @@ token() {
 	done
 	[ ${#args[@]} -gt 0 ] || args=(--subscribe '**')
 	[ -r "$D$ETC/live.jwk" ] || die "token: cannot read $ETC/live.jwk (run as root)"
-	BIN=$(relay_bin)
-	[ -x "$BIN/moq" ] || die "token: no moq beside the relay"
+	BIN=$(auth_bin)
+	[ -x "$BIN/moq" ] || die "token: no moq beside the auth server or the relay"
 	sign "${args[@]}" --expires $(($(date +%s) + days * 86400))
 }
 
