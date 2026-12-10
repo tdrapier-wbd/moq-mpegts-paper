@@ -587,7 +587,7 @@ In -01, §5.5 subsumed #8, #14, #18 and #19 into three modes: unmodified SPTS or
 
 Eleven issues, [#24](https://github.com/mondain/msfts/issues/24)–[#34](https://github.com/mondain/msfts/issues/34), with a [#15 comment](https://github.com/mondain/msfts/issues/15#issuecomment-5714034547) and [moq-dev#3731](https://github.com/moq-dev/moq/issues/3731) cross-linked with #33. [#35](https://github.com/mondain/msfts/pull/35) answered most, [#36](https://github.com/mondain/msfts/pull/36) closed #33 and [#40](https://github.com/mondain/msfts/pull/40) closed #15. Declined, with reasons: field reduction (#17, #27's CA-PID list), #29's source PID inventory, which the pipeline that dropped PIDs would make agree with itself, and #34, since modified carriage passes TR 101 290 P1 on the packets it carries. **State:** closed; what they added has gone with the modified modes (§ _The -02 revision_).
 
-### moq-dev#3731 answered, and our re-assessment returned: agreement on the diagnosis, a concession on mux rate, one structural disagreement left
+### moq-dev#3731: the maintainer's answers, and what they settled
 
 | Asked | Answered |
 | --- | --- |
@@ -598,13 +598,7 @@ Eleven issues, [#24](https://github.com/mondain/msfts/issues/24)–[#34](https:/
 | SI in catalog or tracks? | No position |
 | Observed mux rate recorded? | **Yes** — catalog `maxBitrate`, pad on export |
 
-**The mux-rate answer is banked.** Both venues landed the same semantics in the same week: a stuffing target rather than a timing source, counted over 188-octet packets after null removal, with `mpegts.muxRate` and `mpeg2tsMuxRate` naming the same quantity.
-
-**"Just always pad" was corrected on substance.** Padding to a declared rate makes the _total_ bitrate correct without making byte _positions_ correct, and a receiver that clocks on packet arrival grades the positions. The measurements that size it went to [#3925](https://github.com/moq-dev/moq/issues/3925).
-
-**PCR needs clarifying rather than contesting.** Transmitting PCR is not what recovers a decoder's clock, and the egress here re-synthesises it on its own grid ([T19](test-19-pcr-grid-verification.md)), on which the IRD-facing case depends.
-
-**Group alignment is settled for us in the optional formulation** ([#31](https://github.com/mondain/msfts/issues/31)). Our one reply, after [#35](https://github.com/mondain/msfts/pull/35) published, reported four of six points resolved, with the payload unit (filtered 188-octet packets against access units) left with the editor at #33.
+**Mux rate:** both venues landed the same semantics, a stuffing target rather than a timing source, counted over 188-octet packets after null removal (`mpegts.muxRate`, `mpeg2tsMuxRate`). **"Just always pad"** makes the total bitrate right, not the byte positions an arrival-clocked receiver grades; the sizing went to [#3925](https://github.com/moq-dev/moq/issues/3925). **PCR:** transmitting it does not recover a decoder's clock; the egress re-synthesises it on its own grid ([T19](test-19-pcr-grid-verification.md)). **Group alignment:** settled in the optional formulation ([#31](https://github.com/mondain/msfts/issues/31)); after [#35](https://github.com/mondain/msfts/pull/35), four of six points resolved, the payload unit left with the editor at #33.
 
 **State.** Closed by [#10124](https://github.com/moq-dev/moq/pull/10124)'s quest, merged as [#10304](https://github.com/moq-dev/moq/pull/10304): raw 188-byte passthrough under MSF `mpeg2ts` packaging, from 0.22.0.
 

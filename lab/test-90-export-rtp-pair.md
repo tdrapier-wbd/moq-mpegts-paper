@@ -1,6 +1,6 @@
 # T90 — An ST 2022-7 pair from the export's own RTP
 
-**State: Part A graded on `main` `82b50d4111`: the pair merges with nothing lacking through every event tried, across independent importers and relays; a PCR step back costs both legs the same ~60 ms. Part B, the live feed over SRT from two availability zones, passed: over 24 h no slot differed and the merge lacked only what the source's own PCR steps cost both legs, and through 17 events on either chain it lacked nothing. Part D, each chain cross-coupled to the other's as a standby: through a stopped input, a killed importer, a killed or halted relay, or importer and relay together, each leg was protected again within 1.2 s on the other chain's importer, the merge lacking nothing and the leg returning to its own chain after; an importer hung with its session open was not ridden, its leg unprotected for the whole hold, as the control's. H9's builds are next; Part C, the receiving site's IRDs, waits on the author's handover.**
+**State: Part A graded on `main` `82b50d4111`: the pair merges with nothing lacking through every event tried, across independent importers and relays; a PCR step back costs both legs the same ~60 ms. Part B, the live feed over SRT from two availability zones, passed: over 24 h no slot differed and the merge lacked only what the source's own PCR steps cost both legs, and through 17 events on either chain it lacked nothing. Part D, each chain cross-coupled to the other's as a standby: through a stopped input, a killed importer, a killed or halted relay, or importer and relay together, each leg was protected again within 1.2 s on the other chain's importer, the merge lacking nothing and the leg returning to its own chain after; an importer hung with its session open was not ridden, its leg unprotected for the whole hold, as the control's. two builds of `main`, one per chain, pair as one build does (H9). Part C, the receiving site's IRDs, waits on the author's handover.**
 
 ## Objective
 
@@ -49,6 +49,7 @@ This test asks whether two such exports make a pair that a 2022-7 receiver merge
 | `ssrc` | two importers | leg B under another `--ssrc` |
 | `rate` | two importers | leg B's `--rtp-rate` 1 % high |
 | `skew` | two importers | leg B's `--delay` 40 ms, then 300 ms, longer |
+| `builds` | two importers, chain B (relay, importer, export) on another build of `main` | leg B's export killed, restarted 2 s later |
 | `relay-fast`, `import-fast` | two importers | as `relay` and `import`, the relays at `--quic-idle-timeout 2s` and the exports under `--stitch` |
 
 **Part B**, after Part A passes: both scenarios for 24 h, then on each scenario's leg B, one at a time with 10 min between them, `kill` (the export), `srt` (its SRT sender blocked for 3 s, then 30 s), `relay` and `import`, then the same on leg A. An event on the primary's relay or importer reaches both scenarios' leg A, so S2's leg B is the scenario's only event on the secondary's chain.
@@ -89,6 +90,7 @@ This test asks whether two such exports make a pair that a 2022-7 receiver merge
 | --- | --- | --- | --- | --- |
 | `costart`, `split`, `late` | 0 | 0 | none | 0.1–4.0 ms |
 | `kill` | 0 | 0 | 4.1 s (2 s restart, 2 s delay) | 3.7–4.6 ms |
+| `builds`, chain B on `f8aedc86d9` | 0 | 0 | 4.1–4.2 s, as `kill` | 3.5–4.4 ms |
 | `stall` 1 s, 5 s | 0 | 0 | 1.1 s, 5.2 s; protected again 0.14–0.20 s after `SIGCONT` | 2.4–3.6 ms |
 | `blackout` 3 s | 0 | 0 | 1.27 s; protected again 0.22–0.26 s after the path returns | 2.8–3.2 ms |
 | `relay` | 0 | 0 | 11.7–12.9 s, from 2 s after the kill | 3.5–18.5 ms |
@@ -101,7 +103,7 @@ This test asks whether two such exports make a pair that a 2022-7 receiver merge
 | `rate` | leg B sends nothing | — | all; the export exits on the rate error about 30 times | — |
 | `skew` +40 ms, +300 ms | 0 | 0 | none | 43.8–44.2 ms, 303.2–304.2 ms |
 
-- **Identity holds across independent chains.** `split` and the event cells, two importers and two relays, carry the same datagrams under the same numbers as `costart`: no slot both legs carried differed in any run but `ssrc`'s.
+- **Identity holds across independent chains.** `split` and the event cells, two importers and two relays, carry the same datagrams under the same numbers as `costart`: no slot both legs carried differed in any run but `ssrc`'s, nor in `builds`, whose chain B ran a build 25 commits later.
 - **The leg's outage is its chain's detection time.** An export killed or stalled costs its restart and its delay. A relay or an importer killed costs the 10 s QUIC idle timeout before the export notices, plus a reconnect; after an import's restart the replacement publisher is another identity, which `--follow` without `--stitch` refuses, so the export exits and its supervisor restarts it. The delay buffer covers the first 2 s of each. The merge covered all of it. In `relay-fast` and `import-fast` the relays run `--quic-idle-timeout 2s`, which every session to them takes, and the exports `--stitch`: the leg's outage falls to 1.4 s and 2.8 s, the export riding the replacement publisher without exiting.
 - **A clock step back costs both legs the same hole.** At each of the play-out's three loops both legs re-anchor and number alike, and both withhold the same packets between the step and their eighth PCR after it (about 60 ms): the merge has the source's discontinuity plus that hole, not a leg's.
 - **Recovered loss is invisible.** At 1 % and 5 % on leg B's MoQ path QUIC delivered everything within the 2 s delay; the branch of H3 where loss outlasts the delay was reached only through `blackout`, whose leg resumed 0.22–0.26 s after its path did.
@@ -175,4 +177,4 @@ This test asks whether two such exports make a pair that a 2022-7 receiver merge
 | 7, Part C | Waiting on the author's handover. |
 | 8, H7 | **Met for all five events on both chains**, `input` on run 2's `--linger 0s` (on run 1's default linger it held the leg 30.1–30.9 s): the leg was protected again within 1.23 s while its element stayed down, the control's for none of the 5 min, and it returned to its own chain with the merge lacking nothing. **H7 does not hold for a hung importer** (`stall`, added in run 2): the leg stayed unprotected for the whole hold, as the control's. |
 | 9, H8 | **Met.** At rest each leg read its own chain's importer, the cross-links carrying 0.06 Mb/s each way, the standby's metadata; through each event on one chain the other leg carried every slot; no slot differed, the holds included, when both legs read one importer. |
-| 10, H9 | Not yet run. |
+| 10, H9 | **Met**: chain A on `82b50d4111`, chain B (relay, importer, export) on `f8aedc86d9`, three runs; no slot of about 102,000 both legs carried differed, the merge lacked none, and leg B's killed export was protected again in 4.14–4.17 s, as on one build. |

@@ -5,7 +5,8 @@
 #
 #   BIN=<moq dir> CLIP=<ts> LOOP_CLIP=<short ts> t90-matrix.sh <root>
 #
-# Env: RUNS (3), CELLS (all; a space-separated subset of the names below), KEEP (1 keeps every capture).
+# Env: RUNS (3), CELLS (all; a space-separated subset of the names below), KEEP (1 keeps every capture),
+#      BIN_B (another build for chain B; adds the `builds` cell, H9).
 # The `-fast` cells run their legs with `--stitch` and their relays with a 2 s QUIC idle timeout, which
 # every session to them takes (each end uses the smaller).
 set -uo pipefail
@@ -36,6 +37,7 @@ SPECS=(
 	"relay-fast relay"
 	"import-fast import"
 )
+[ -n "${BIN_B:-}" ] && SPECS+=("builds builds")
 mkdir -p "$ROOT"
 echo "=== $(date -u) t90-matrix: $RUNS passes into $ROOT ==="
 for r in $(seq 1 "$RUNS"); do

@@ -21,6 +21,7 @@
 #   ssrc      leg B under SSRC+1
 #   rate      leg B's --rtp-rate 1 % high
 #   skew      leg B's --delay SKEW_MS longer than leg A's
+#   builds    chain B (relay, importer, export) on BIN_B; leg B's export killed at KILL_AT
 #
 #   CELL=split BIN=<moq dir> CLIP=<ts> RATE=<b/s> t90-rtp-pair.sh <label>
 #
@@ -28,7 +29,8 @@
 #      DELAY (2s), FOLLOW (30s), RESTART_S (2), PORT (4690: relays PORT, PORT+1; proxy PORT+2),
 #      SSRC (538968071), RATE (CLIP's exact rate, b/s; default 9945951, contrib-10m's), OUT (/tmp/t90),
 #      LEG_OPTS (extra export options on both legs, e.g. "--stitch"; global flags are refused here),
-#      RELAY_OPTS (extra relay options, e.g. "--quic-idle-timeout 2s").
+#      RELAY_OPTS (extra relay options, e.g. "--quic-idle-timeout 2s"),
+#      BIN_B (chain B's moq binary dir; default BIN; `builds` needs another).
 set -uo pipefail
 
 H=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -38,6 +40,7 @@ H=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 LABEL=${1:?label}
 CELL=${CELL:-split}
 BIN=${BIN:?set BIN to the moq binary dir}
+BIN_B=${BIN_B:-$BIN}
 SECS=${SECS:-120}
 KILL_AT=${KILL_AT:-40}
 DARK_S=${DARK_S:-3}
@@ -57,7 +60,7 @@ RELAY_OPTS=${RELAY_OPTS:-}
 BC=t90.$CELL.$$
 
 case "$CELL" in
-costart | split | late | kill | stall | blackout | relay | import | loss | loop | ssrc | rate | skew) ;;
+costart | split | late | kill | stall | blackout | relay | import | loss | loop | ssrc | rate | skew | builds) ;;
 *)
 	echo "unknown CELL $CELL" >&2
 	exit 1
@@ -67,7 +70,11 @@ esac
 	echo "set CLIP to a readable TS file" >&2
 	exit 1
 }
-for f in "$BIN/moq" "$BIN/moq-relay"; do [ -x "$f" ] || {
+[ "$CELL" = builds ] && [ "$(cd "$BIN_B" && pwd -P)" = "$(cd "$BIN" && pwd -P)" ] && {
+	echo "CELL=builds needs BIN_B set to another build" >&2
+	exit 1
+}
+for f in "$BIN/moq" "$BIN/moq-relay" "$BIN_B/moq" "$BIN_B/moq-relay"; do [ -x "$f" ] || {
 	echo "missing $f" >&2
 	exit 1
 }; done
@@ -75,11 +82,18 @@ command -v tsp >/dev/null || {
 	echo "tsp not found" >&2
 	exit 1
 }
-"$BIN/moq" export ts --help 2>&1 | grep -q -- '--rtp-rate' || {
-	echo "$BIN/moq has no export ts --rtp" >&2
+for b in "$BIN" "$BIN_B"; do grep -q -- '--rtp-rate' <<<"$("$b/moq" export ts --help 2>&1)" || {
+	echo "$b/moq has no export ts --rtp" >&2
+	exit 1
+}; done
+# Both chains are launched with one set of flags, so the two builds must agree on them.
+moq_cli_detect "$BIN_B/moq" "$BIN_B/moq-relay"
+FLAGS_B=$(declare -p MOQ_DIAL MOQ_LAT MOQ_FOLLOW RELAY_BIND RELAY_TLS RELAY_GSO RELAY_AUTH)
+moq_cli_detect "$BIN/moq" "$BIN/moq-relay"
+[ "$FLAGS_B" = "$(declare -p MOQ_DIAL MOQ_LAT MOQ_FOLLOW RELAY_BIND RELAY_TLS RELAY_GSO RELAY_AUTH)" ] || {
+	echo "$BIN and $BIN_B take different flags" >&2
 	exit 1
 }
-moq_cli_detect "$BIN/moq" "$BIN/moq-relay"
 
 TWO=1
 [ "$CELL" = costart ] && TWO=0
@@ -119,6 +133,11 @@ echo "=== $(date -u) t90-rtp-pair $LABEL cell $CELL ==="
 {
 	moq_record_build "$BIN/moq" "$BIN/moq-relay"
 	cat "$BIN.sha" 2>/dev/null || echo "sha: no sidecar for $BIN"
+	if [ "$BIN_B" != "$BIN" ]; then
+		echo "chain B:"
+		moq_record_build "$BIN_B/moq" "$BIN_B/moq-relay"
+		cat "$BIN_B.sha" 2>/dev/null || echo "sha: no sidecar for $BIN_B"
+	fi
 	tsp --version 2>&1 | head -1
 	echo "clip: $CLIP rate $RATE; ${SECS}s; importers $((TWO + 1)); delay A ${DELAY_MS}ms B $B_DELAY; ssrc A $SSRC B $B_SSRC; rtp-rate A $RATE B $B_RATE; follow $FOLLOW; restart ${RESTART_S}s; leg options '$LEG_OPTS'; relay options '$RELAY_OPTS'"
 	echo "event at ${KILL_AT}s: dark ${DARK_S}s, late ${LATE}s, loss $LOSS for ${LOSS_S}s"
@@ -168,14 +187,15 @@ supervise() {
 	) &
 	PIDS+=("$!")
 }
+bin() { if [ "$1" = b ]; then echo "$BIN_B"; else echo "$BIN"; fi; }
 relay() { # $1 name, $2 port
-	supervise "relay-$1" "exec '$BIN/moq-relay' ${RELAY_BIND[*]} 127.0.0.1:$2 ${RELAY_TLS[*]} localhost ${RELAY_AUTH[*]@Q} ${RELAY_GSO[*]} $RELAY_OPTS --log-level warn"
+	supervise "relay-$1" "exec '$(bin "$1")/moq-relay' ${RELAY_BIND[*]} 127.0.0.1:$2 ${RELAY_TLS[*]} localhost ${RELAY_AUTH[*]@Q} ${RELAY_GSO[*]} $RELAY_OPTS --log-level warn"
 }
 importer() { # $1 name, $2 UDP port, $3 relay URL
-	supervise "import-$1" "tsp --initial-input-packets 7 -I ip -b 4000000 $2 -O file - 2>>'$OUT/import-$1.tsp.log' | '$BIN/moq' ${MOQ_DIAL[*]} '$3' --broadcast '$BC' import ts --passthrough"
+	supervise "import-$1" "tsp --initial-input-packets 7 -I ip -b 4000000 $2 -O file - 2>>'$OUT/import-$1.tsp.log' | '$(bin "$1")/moq' ${MOQ_DIAL[*]} '$3' --broadcast '$BC' import ts --passthrough"
 }
 leg() { # $1 name, $2 relay URL, $3 RTP port, $4 delay, $5 ssrc, $6 rate
-	supervise "leg-$1" "exec '$BIN/moq' ${MOQ_DIAL[*]} '$2' --broadcast '$BC' export ts --passthrough ${MOQ_LAT[*]} $4 ${MOQ_FOLLOW[*]} $FOLLOW --rtp udp://127.0.0.1:$3 --rtp-rate $6 --ssrc $5 $LEG_OPTS"
+	supervise "leg-$1" "exec '$(bin "$1")/moq' ${MOQ_DIAL[*]} '$2' --broadcast '$BC' export ts --passthrough ${MOQ_LAT[*]} $4 ${MOQ_FOLLOW[*]} $FOLLOW --rtp udp://127.0.0.1:$3 --rtp-rate $6 --ssrc $5 $LEG_OPTS"
 	stamp "${1}_start"
 }
 child() { cat "$OUT/$1.pid" 2>/dev/null; }
@@ -225,7 +245,7 @@ echo "   legs up"
 
 sleep $((KILL_AT - T > 0 ? KILL_AT - T : 0))
 case "$CELL" in
-kill)
+kill | builds)
 	kill -KILL "$(child leg-b)"
 	stamp b_kill
 	;;
