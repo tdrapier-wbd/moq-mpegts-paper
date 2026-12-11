@@ -1,6 +1,6 @@
 # T89: the media-aware export paced on its own PCR, at the receiving site without a groomer
 
-**State: Parts A and B run. Criterion 3 is not met: `--mux-rate 0` reads worse than the groomed baseline, and the padded arm is undecided without the site's own readings.**
+**State: Parts A and B run. Criterion 3 is not met: `--mux-rate 0` reads worse than the groomed baseline, and the padded arm is undecided without the site's own readings. Lane 2 has run the padded arm since 12-11 (the author's call), so the site's readings of it decide whether it stays.**
 
 ## Objective
 
@@ -57,4 +57,4 @@ Lane 2 ran each arm to schedule: groomed (65 min), no groomer padded (2 h), no g
 
 The `--mux-rate 0` arm reads worse than the baseline: its gaps reach 25 ms in steady state, as Part A's 24.8 ms, against the groomer's 10 ms, and its rate falls to 20.9 Mb/s. The probe keeps the largest gap, not its time, so whether the 46.9 ms, over TR 101 290's 40 ms PCR repetition limit, was the arm's start-up is not known. The padded arm reads as well as the baseline or better on every probe figure but its rate, which is the source's 25 Mb/s by design, where the groomer pads to 26. Its one alarm is the monitor's PCR drift, seen during the arm but not timed: 0.8 kHz is TR 101 290's 30 ppm of 27 MHz, against the 0.0 ppm Part A measured over 120 s, so the export holds no steady offset. Two readings fit and neither has been tested: an alarm the baseline raised and the monitor still showed, the baseline having started with a pacer restart, whose trim [T83](test-83-mixed-plane-pair.md) found at up to 29 ppm over 20 s windows after a start and raising this alarm; or a frequency estimate over minutes reading the padded arm's 6.1 ms PCR arrival jitter (6 ms over 200 s is 30 ppm). The site's priority 1 and 2 alarms, PCR jitter, rate reading and IRD lock for each arm were not recorded, and the probe's alarm export had not changed since November, so it could not place an alarm.
 
-Criterion 4 held as far as it was read: no arm was asked to stop, and IRD lock was not recorded. Criterion 3 is not met, so the lane keeps its groomer. `--mux-rate 0` is not a candidate. Deciding the padded arm takes the site's readings for an arm and a measurement of the monitor's PCR frequency against the export's arrival jitter.
+Criterion 4 held as far as it was read: no arm was asked to stop, and IRD lock was not recorded. Criterion 3 is not met; the lane kept its groomer until the author moved it to the padded arm. `--mux-rate 0` is not a candidate. Deciding the padded arm takes the site's readings for an arm and a measurement of the monitor's PCR frequency against the export's arrival jitter.
