@@ -1,6 +1,6 @@
 # Test 67 — The import's own restart at an unflagged encoder switch
 
-**State: run, three times per stimulus and a control, on two builds.** At an unflagged encoder switch, back or forward, the import republishes itself and neither export ends. Past the catalog fix a switch costs 160 ms of programme on T64's stimulus, the truncated picture and the wait for a random-access one; on T34's capture it still costs 1,600 ms, because the import announces the new instance 1.2 s late, its catalog waiting on every track, and the stitched export starts at its second group (traced). Behind a supervisor it cost 2,400–2,800 ms. The passthrough lane, which ended at a step back, carries both directions with every byte on #9069's branch (loopback). On `main`, which has merged it, its 72 h shadow on the live feed met three of the encoder's own switches, one back and two forward, and carried each with no stall, no loss and nothing ended; the relay and the export outgrew the memory criterion, at no switch. Upstream's fix for the relay's share of that growth, verified over 72 h on the same rig, levels the lite-07 chain off after its first day; on lite-06 the passthrough export still grows. Rig: [T41](test-41-import-reanchor-coverage.md)'s [`t41-rewind-supervisor.sh`](scripts/t41-rewind-supervisor.sh), graded by [`t41-rewind-grade.py`](scripts/t41-rewind-grade.py); stimuli from [T34](test-34-real-encoder-severity.md) and [T64](test-64-synthetic-encoder-switch.md).
+**State: run, three times per stimulus and a control, on two builds.** At an unflagged encoder switch, back or forward, the import republishes itself and neither export ends. Past the catalog fix a switch costs 160 ms of programme on T64's stimulus, the truncated picture and the wait for a random-access one; on T34's capture it still costs 1,600 ms, because the import announces the new instance 1.2 s late, its catalog waiting on every track, and the stitched export starts at its second group (traced). Behind a supervisor it cost 2,400–2,800 ms. The passthrough lane, which ended at a step back, carries both directions with every byte on #9069's branch (loopback). On `main`, which has merged it, its 72 h shadow on the live feed met three of the encoder's own switches, one back and two forward, and carried each with no stall, no loss and nothing ended; the relay and the export outgrew the memory criterion, at no switch. Upstream's fix for the relay's share of that growth, verified over 72 h on the same rig, levels the lite-07 chain off after its first day; on lite-06 the passthrough export still grew on that build, and on `main` `781480521b` the lite-06 chain is flat over 72 h, as was the parent of upstream's passthrough hardening. Rig: [T41](test-41-import-reanchor-coverage.md)'s [`t41-rewind-supervisor.sh`](scripts/t41-rewind-supervisor.sh), graded by [`t41-rewind-grade.py`](scripts/t41-rewind-grade.py); stimuli from [T34](test-34-real-encoder-severity.md) and [T64](test-64-synthetic-encoder-switch.md).
 
 ## Objective
 
@@ -226,6 +226,18 @@ _The passthrough hardening on lite-06, criteria fixed before running._ Upstream'
 - **W2, the hardening.** H6's export grows less than half as fast as Q6's over the same hours. Its relay and import are reported beside it.
 - **W3, lane 3 on `main`.** Each N6 process grows less than 0.3 MB an hour from 6 h to 72 h and ends within 1.5× of its first hour (SH4). Lane 3's own slopes over the same hours are reported beside them.
 - **W4, nothing ends or falls behind,** as V6, with Q6's balance range as the reference.
+
+_W1–W4 at 72 h, one start of every process, through one of the source's clock steps:_
+
+| Process | H6, 1 h → 72 h | Q6 | N6 | Slope 6–72 h, H6 / Q6 / N6 / lane 3 |
+| --- | --- | --- | --- | --- |
+| relay | 253 → 296 MB (1.17×) | 292 → 284 MB (0.97×) | 250 → 292 MB (1.17×) | −0.08 / −0.05 / −0.01 / +0.37 MB/h |
+| import | 213 → 213 MB (1.00×) | 265 → 266 MB (1.01×) | 214 → 212 MB (0.99×) | −0.01 / −0.02 / −0.04 / +0.43 MB/h |
+| export | 252 → 287 MB (1.14×) | 257 → 293 MB (1.14×) | 280 → 280 MB (1.00×) | +0.04 / −0.01 / −0.04 / +0.28 MB/h |
+
+- **W1 is not met, so W2 is inconclusive.** Q6's export, on the parent of #10986, grew −0.01 MB an hour from 6 h to 72 h, against F6's +1.22 on the earlier fix's build: the growth V4 saw on lite-06 is gone before #10986, and this rig cannot show what #10986 changes. H6's export is flat too, +0.04.
+- **W3 holds: on `main` `781480521b` lane 3's chain does not grow.** Every N6 process grew under 0.05 MB an hour from 6 h and ended within 1.17× of its first hour, where lane 3 on `a843d23b` grew +0.37, +0.43 and +0.28 MB an hour over the same hours.
+- **W4 voids none:** no supervisor recorded an exit; each arm's balance moved within one 10 s count (Q6 165,869 packets, H6 166,226, N6 166,246); every output continuity error was already in the input, and the longest gap after the first hour was 0.27 s, at a forward step of the source's clock that every tap logged.
 
 ## Conclusions
 
