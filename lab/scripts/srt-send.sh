@@ -17,6 +17,7 @@
 #
 # LANE, with SRC the source host's private address:
 #   rx   the contribution as this host received it (stage 1's loopback group), untouched;
+#   rx-NAME  rx again, to another receiver (its own unit, srt-send-rx-NAME);
 #   ma   media-aware MoQ: `export ts` from SRC's standing relay (broadcast BCAST, the subscribe
 #        token in MA_JWT_FILE), groomed by `mpegts-pacer --stream-clock` at RATE;
 #   pt   passthrough MoQ: `export ts --passthrough` from the lane relay `origin start` runs on SRC:
@@ -208,11 +209,10 @@ send() {
 	listener) srt=(--listener "0.0.0.0:$SRT_ADDR") ;;
 	caller) srt=(--caller "$SRT_ADDR") ;;
 	esac
-	if [ "$lane" = rx ]; then
-		in=$GROUP
-	else
-		in=$(udp_port "$lane")
-	fi
+	case $lane in
+	rx | rx-*) in=$GROUP ;;
+	*) in=$(udp_port "$lane") ;;
+	esac
 	[ "$lane" != pt ] || inopt+=(--buffer-size "${PT_RCVBUF:-4194304}")
 	[ -z "${PASSPHRASE_FILE:-}" ] || opt+=(--passphrase "$(cat "$PASSPHRASE_FILE")" --pbkeylen 32)
 	[ -z "${STREAMID:-}" ] || opt+=(--streamid "$STREAMID")
@@ -223,8 +223,10 @@ send() {
 start() {
 	local lane=$1 envs
 	shift
-	case " $LANES " in *" $lane "*) ;; *) die "LANE: one of $LANES" ;; esac
-	if [ "$lane" != rx ]; then
+	case " $LANES " in *" $lane "*) ;; *)
+		[[ $lane =~ ^rx-[a-z0-9]+$ ]] || die "LANE: one of $LANES, or rx-NAME" ;;
+	esac
+	if [ "${lane%%-*}" != rx ]; then
 		[ -n "${SRC:-}" ] || die "SRC: the source host's private address"
 		case $lane in
 		ma) [ -n "${BCAST:-}" ] && [ -r "$MA_JWT_FILE" ] || die "ma needs BCAST and MA_JWT_FILE" ;;
@@ -247,7 +249,7 @@ stop() {
 
 status() {
 	local u
-	for u in $UNITS; do
+	for u in $UNITS $(systemctl list-units --all --plain --no-legend 'srt-send-rx-*' | awk '{print $1}' | sed 's/\.service$//'); do
 		[ "$(systemctl show "$u" -p LoadState --value)" = loaded ] || continue
 		printf '%-16s %s\n' "$u" "$(systemctl show "$u" -p ActiveState -p NRestarts -p ExecMainStartTimestamp |
 			tr '\n' ' ')"
