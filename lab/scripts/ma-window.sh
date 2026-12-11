@@ -17,7 +17,8 @@
 # ON_STALL (mute; fail exits the pacer on a stall or a leg behind, and `serve` restarts the export),
 # PACER, MOQ_MA, SRC, MA_JWT_FILE, GROOM (pacer; none sends the export as it writes, through
 # `tsp -O ip` as the passthrough lane does, for an export that paces itself), EXPORT_ARGS (more
-# `export ts` options, e.g. --mux-rate 0), INTERNAL (empty; ADDR:PORT, the relay's /metrics).
+# `export ts` options, e.g. --mux-rate 0), INTERNAL (empty; ADDR:PORT, the relay's /metrics),
+# STATS (empty; non-empty, the relay publishes `.stats`; not MOQ_STATS_ENABLED, which `moq` refuses).
 set -u
 BIN=${BIN:-$HOME/bin-9757807f}
 VERSION=${VERSION-moq-lite-07-wip}
@@ -39,6 +40,7 @@ MA_JWT_FILE=${MA_JWT_FILE:-$HOME/.moq-live/probe.jwt}
 RUN=${RUN:-$HOME/ma-window}
 PORT=${PORT:-4495}
 INTERNAL=${INTERNAL-}
+STATS=${STATS-}
 mkdir -p "$RUN"
 export PACER RATE MA_LAT_MS ON_STALL GROOM
 
@@ -56,6 +58,7 @@ up() {
 	local to=$1 ver=() C
 	[ -n "$VERSION" ] && ver=(--listen-version "$VERSION")
 	[ -n "$INTERNAL" ] && ver+=(--internal-listen "$INTERNAL")
+	[ -n "$STATS" ] && ver+=(--stats-enabled)
 	setsid "$BIN/moq-relay" --listen "127.0.0.1:$PORT" --listen-tls-generate localhost \
 		--auth-public "$PUBLIC" --quic-gso=false "${ver[@]}" > "$RUN/relay.log" 2>&1 &
 	echo $! > "$RUN/relay.pid"
@@ -88,6 +91,7 @@ serve() {
 	local to=$1 ver=() C
 	[ -n "$VERSION" ] && ver=(--listen-version "$VERSION")
 	[ -n "$INTERNAL" ] && ver+=(--internal-listen "$INTERNAL")
+	[ -n "$STATS" ] && ver+=(--stats-enabled)
 	C="--connect-tls-insecure --connect https://127.0.0.1:$PORT/anon --quic-gso=false"
 	[ -n "$VERSION" ] && C="$C --connect-version $VERSION"
 	loop relay bash -c "'$BIN/moq-relay' --listen 127.0.0.1:$PORT --listen-tls-generate localhost \
