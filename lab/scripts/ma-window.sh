@@ -6,6 +6,8 @@
 #   ma-window.sh base <port>   the lane's own chain (standing relay, MOQ_MA) to 127.0.0.1:<port>
 #   ma-window.sh serve <port>  as `up`, in the foreground, each stage restarted 2 s after it exits
 #                              (each exit logged to serve.log): for the `ma-window` unit
+#   ma-window.sh origin        as `serve` without the export: the relay and importer on the other
+#                              host, for PEER (the `ma-origin` unit on the primary)
 #   ma-window.sh down          stop whatever `up` or `base` started
 #
 # The window itself: `sudo systemctl stop srt-lane-ma; ma-window.sh up 5191`; back:
@@ -18,7 +20,10 @@
 # PACER, MOQ_MA, SRC, MA_JWT_FILE, GROOM (pacer; none sends the export as it writes, through
 # `tsp -O ip` as the passthrough lane does, for an export that paces itself), EXPORT_ARGS (more
 # `export ts` options, e.g. --mux-rate 0), INTERNAL (empty; ADDR:PORT, the relay's /metrics),
-# STATS (empty; non-empty, the relay publishes `.stats`; not MOQ_STATS_ENABLED, which `moq` refuses).
+# STATS (empty; non-empty, the relay publishes `.stats`; not MOQ_STATS_ENABLED, which `moq` refuses),
+# ADDR (127.0.0.1, the relay's address), PEER (empty; HOST:PORT of the other host's lane relay: the
+# importer publishes to both relays, and the export reads both under `--cluster-standby`, PEER
+# preferred, so the export's host names the primary; a 2 s QUIC idle timeout on every client).
 set -u
 BIN=${BIN:-$HOME/bin-9757807f}
 VERSION=${VERSION-moq-lite-07-wip}
@@ -41,6 +46,10 @@ RUN=${RUN:-$HOME/ma-window}
 PORT=${PORT:-4495}
 INTERNAL=${INTERNAL-}
 STATS=${STATS-}
+ADDR=${ADDR:-127.0.0.1}
+PEER=${PEER-}
+TLS_NAME=$ADDR
+[ "$ADDR" = 127.0.0.1 ] && TLS_NAME=localhost
 mkdir -p "$RUN"
 export PACER RATE MA_LAT_MS ON_STALL GROOM
 
@@ -92,17 +101,32 @@ serve() {
 	[ -n "$VERSION" ] && ver=(--listen-version "$VERSION")
 	[ -n "$INTERNAL" ] && ver+=(--internal-listen "$INTERNAL")
 	[ -n "$STATS" ] && ver+=(--stats-enabled)
-	C="--connect-tls-insecure --connect https://127.0.0.1:$PORT/anon --quic-gso=false"
-	[ -n "$VERSION" ] && C="$C --connect-version $VERSION"
-	loop relay bash -c "'$BIN/moq-relay' --listen 127.0.0.1:$PORT --listen-tls-generate localhost \
+	clients
+	[ -n "$PEER" ] && ver+=(--quic-idle-timeout 2s)
+	loop relay bash -c "'$BIN/moq-relay' --listen $ADDR:$PORT --listen-tls-generate $TLS_NAME \
 		--auth-public '$PUBLIC' --quic-gso=false ${ver[*]} >>'$RUN/relay.log' 2>&1" &
 	sleep 2
 	loop import bash -c "tsp -I ip $GROUP --local-address 127.0.0.1 -O file - 2>>'$RUN/tsp.log' \
-		| '$BIN/moq' $C --broadcast window.hang import ts --program 1 >>'$RUN/import.log' 2>&1" &
-	sleep 3
-	loop export bash -c "'$BIN/moq' $C --broadcast window.hang export ts --delay $DELAY $FOLLOWS $EXPORT_ARGS 2>>'$RUN/export.log' \
-		| groom $to >>'$RUN/pacer.log' 2>&1" &
+		| '$BIN/moq' $C_IMPORT --broadcast window.hang import ts --program 1 >>'$RUN/import.log' 2>&1" &
+	if [ -n "$to" ]; then
+		sleep 3
+		loop export bash -c "'$BIN/moq' $C_EXPORT --broadcast window.hang export ts --delay $DELAY $FOLLOWS $EXPORT_ARGS 2>>'$RUN/export.log' \
+			| groom $to >>'$RUN/pacer.log' 2>&1" &
+	fi
 	wait
+}
+
+# Sets C_IMPORT and C_EXPORT, the importer's and the export's connection options.
+clients() {
+	local C="--connect-tls-insecure --quic-gso=false"
+	[ -n "$VERSION" ] && C="$C --connect-version $VERSION"
+	C_IMPORT="$C --connect https://127.0.0.1:$PORT/anon"
+	C_EXPORT=$C_IMPORT
+	if [ -n "$PEER" ]; then
+		C="$C --quic-idle-timeout 2s"
+		C_IMPORT="$C --cluster-connect 'https://$ADDR:$PORT/anon,https://$PEER/anon'"
+		C_EXPORT="$C --cluster-connect 'https://$PEER/anon?cost=1,https://$ADDR:$PORT/anon?cost=100' --cluster-standby"
+	fi
 }
 
 base() {
@@ -127,10 +151,14 @@ down() {
 case ${1:-} in
 up) up "$2" ;;
 serve) serve "$2" ;;
+origin)
+	[ -n "$PEER" ] || { echo "origin needs PEER" >&2; exit 2; }
+	serve ""
+	;;
 base) base "$2" ;;
 down) down ;;
 *)
-	echo "usage: $0 up <port> | serve <port> | base <port> | down" >&2
+	echo "usage: $0 up <port> | serve <port> | origin | base <port> | down" >&2
 	exit 2
 	;;
 esac
