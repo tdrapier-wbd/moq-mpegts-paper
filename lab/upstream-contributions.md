@@ -227,7 +227,7 @@ A quest-only PR replacing `plan-ts-alignment`: a shared `--epoch` (refusals buil
 
 ### A clustered export loses its route with its relay — reported as [#9786](https://github.com/moq-dev/moq/issues/9786)
 
-An import and an export each clustered to two loopback relays ([`xc-two-relays.sh`](scripts/xc-two-relays.sh), `ed3a2697c4`): killing the relay on the export's route ends the export after the idle timeout (`Error: moq: no error`) unless `--follow` moves it to the other relay. **State:** closed: on `moq-lite-07` the export [moves](https://github.com/moq-dev/moq/issues/9786#issuecomment-7276835318) once the session times out (`85af222e25`, one 11.0 s gap), and under route standby a relay's restart costs the export nothing ([T91](test-91-relay-failover-shadow.md)); the exit message is tested by [#11541](https://github.com/moq-dev/moq/pull/11541).
+An import and an export each clustered to two loopback relays ([`xc-two-relays.sh`](scripts/xc-two-relays.sh), `ed3a2697c4`): killing the relay on the export's route ends the export after the idle timeout unless `--follow` moves it. **State:** closed: on `moq-lite-07` the export [moves](https://github.com/moq-dev/moq/issues/9786#issuecomment-7276835318) after the timeout (`85af222e25`, one 11.0 s gap); under route standby a relay restart costs it nothing ([T91](test-91-relay-failover-shadow.md)); exit message tested by [#11541](https://github.com/moq-dev/moq/pull/11541).
 
 ---
 
