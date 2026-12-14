@@ -1,6 +1,6 @@
 # Test 92: The primary's loss, in shadow
 
-**State: run once, three rounds. Losing the primary cost neither lane's export a wait over 10 ms or an exit in any round, and lane 3 no continuity error; criteria 1, 2 and 4–6 are met. Criterion 3 fails for lane 3: at one of three returns, a reconnection race switched its export between the importers' copies twice in 0.8 s, and the second stitch stepped the PCR back 0.94 s with a continuity error on every PID.**
+**State: three runs and a reproduction. Losing the primary never ended an export, and cost lane 2 a marked programme switch of at most 0.31 s of waiting. Lane 3 lost nothing while it kept its copy, but every switch between the importers' copies is an unflagged seam: a continuity break on every PID, and up to a second of programme repeated or skipped with the PCR stepping and no `discontinuity_indicator`. That is upstream's design on current `main` (reported as moq-dev#11936). Criteria 1 and 3 fail for lane 3.**
 
 ## Objective
 
@@ -46,6 +46,42 @@ Safety held: no live unit restarted (one that restarts on its own, `srt-send-rx-
 
 ## Conclusions
 
-- **The primary's loss costs both lanes nearly nothing in this shape.** Through three losses, neither export waited longer than 10 ms or exited. Lane 3 lost nothing, though without changing copies. Lane 2 made a marked programme switch to the secondary's copy each time, with one video continuity error in one round of three.
-- **The primary's return is the weak point for lane 3.** When the export reconnects to the primary's relay before the secondary's importer does, it switches copies twice in under a second, and the second stitch can repeat almost a second of the programme with continuity errors on every PID. On the live lane, that would be a brief glitch at the site when the primary comes back, not when it goes.
-- One run; the race's rate (one return in three) is not established, and lane 3's switch between copies at a loss is not yet exercised.
+- **Losing the primary does not end either lane, and costs lane 2 little.** Across nine losses in three runs, neither export exited; lane 2 made a marked programme switch to the secondary's copy each time, waiting at most 0.31 s, with one continuity error on the video PID in four of the nine.
+- **Lane 3 is only as good as its seams.** Where the export kept its copy across the loss (the first run), it lost nothing. Where the loss changed its copy (two rounds of the third run), the seam broke continuity on every PID, and once stalled the output 0.56 s and skipped 1.03 s of programme. The primary's return and any restart of an importer the export reads make the same seam, which is how the first run's return race repeated 0.94 s.
+- **Which copy a relay serves is not under our control.** It is neither the oldest nor the newest announcement: a restarted importer's fresh copy took the release in one round of six. So a host's loss changes lane 3's copy, and makes this seam, about as often as not.
+- **The seam is upstream's design** (below): the replacement's packets go out verbatim from its first group start, on a clock of their own, unflagged. Until it is declared or aligned (moq-dev#11936), redundancy for lane 3 trades a host's loss for a glitch of up to a second at the site, at the loss or at the return.
+
+## Reproduction: a switch and straight back, on one relay
+
+**Procedure.** `lab/scripts/t92-switchback.sh`, on one host, one relay, lane 3's options throughout. Importer A publishes the host's group (`import ts --passthrough`); an export reads the broadcast (`--passthrough --delay 2s --follow 30s --stitch`) into `t91-meter.py`. After 20 s, each round starts importer B on the same group, which as the newest announcement takes the release (the export logs `the replacement took over the release`); B is stopped with SIGINT a dwell later, and the export returns to A's copy, the one it left. Dwells 0.5, 1, 2, 5 and 10 s, two rounds each, 25 s apart. The dwell graded is the measured one, between the export's two take-overs. Run first on the lanes' build, then on current `main`.
+
+**Criteria, fixed before running.**
+
+1. **Reproduced.** At least two returns after a measured dwell of 1 s or less show a PCR step back or a continuity error within 10 s of the return.
+2. **Quickness.** Each dwell's returns are reported; errors at a return after 10 s mean any return to a copy just left, not a quick one.
+3. **The switch itself.** Between B's take-over and the return, at dwells of 2 s or more, no PCR step or continuity error; otherwise any switch between copies fails, not a return.
+4. **The meter fires.** It flagged T92's round 2 return (PCR steps of −141 and −944 ms), so a clean round is not a blind one.
+
+**Results.** Reproduced on both builds, at every dwell. Each seam reaches the output 2.0 s after its take-over (the export's delay), with one continuity error on each PID. Forward PCR jumps count only above 500 ms.
+
+| Dwell (s) | `78148052`: return to A, PCR step (ms) | `main` `b04c5b6f`: switch to B; return to A, PCR step (ms) |
+| --- | --- | --- |
+| 0.5, 0.5 | −477; −528 | none; −536 · none; −526 |
+| 1, 1 | +524 then −19; −25 | none; +531 · none; none |
+| 2, 2 | −123; −315 | none; −822 · none; +802 then −810 |
+| 5, 5 | −176; −262 | +820; −205 · none; −25 |
+| 10, 10 | −389; −308 | none; −295 · none; −434 |
+
+Criteria 1 and 2: reproduced, and not a matter of quickness: a return after 10 s steps the PCR as one after 0.5 s does. Criterion 3: the switch to B breaks continuity on every PID too, and once jumped 820 ms; only its PCR is usually within the meter's threshold. A replacement that has been live for a while starts at its newest group, which began up to a group before the position released, so the return repeats; a fresh importer's first group is close to the live edge. The cause is in `Release::take_over`: the replacement carries on from its first group start, on a fresh clock, its packets verbatim, so nothing marks the step. Upstream documents the continuity break as intended ("as a splice in the source would") but not the clock step; reported as moq-dev#11936.
+
+## Second run: lane 3 changing copies at the loss
+
+**Procedure.** As the first run, on a fixed schedule (`t92-events.sh drop` on the secondary): 40 s before each loss, a lane 3 importer is stopped and restarted (`t92-events.sh restart`), so that `pt2` reads the primary's copy into the loss. The second run restarted the primary's importer, expecting its new copy, as the newest announcement, to take the release; the third restarts the secondary's, leaving the primary's copy alone for a moment.
+
+**Criteria, fixed before running.** Criteria 1–6 as above, plus:
+
+7. **Copy attribution.** Before each loss, `pt2`'s last take-over names the primary's current lane 3 importer. A round where it does not is reported and not counted toward criterion 1.
+
+**Results, second run (the primary's importer restarted).** Criterion 7 failed in every round: no restarted primary copy took the release, so `pt2` stayed on the secondary's copy and lost nothing (waits 3–4 ms, no continuity error). `ma2` waited at most 14 ms, with one video continuity error at each loss and each return.
+
+**Results, third run (the secondary's importer restarted).** Each restart moved `pt2` to the primary's copy (a seam: continuity on every PID, the PCR back 456 and 457 ms in rounds 1 and 3). The secondary's fresh copy then took the release in round 2 only, so rounds 1 and 3 count. At those losses, `pt2` changed to the secondary's copy 0.9 s after the rules went on; its seam broke continuity on seven PIDs, and in round 3 the output stalled 559 ms and the PCR jumped forward 1,028 ms. At their returns it went back to the primary's copy 3.1 s after the rules came off, again a seam (round 3: the PCR back 208 ms). `ma2` waited 18, 167 and 309 ms at the three losses, with no continuity error and no exit. Criterion 1 fails for lane 3 on both counted rounds, criterion 3 on both returns; criteria 2 and 4–6 are met. Safety held as before.
