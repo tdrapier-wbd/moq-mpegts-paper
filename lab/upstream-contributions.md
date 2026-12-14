@@ -2,7 +2,7 @@
 
 What this campaign found, reported and verified in other people's projects. It is kept separate from the experiment record because the argument is different from "does MoQ suit broadcast primary distribution".
 
-**Why it belongs in the repository at all.** [Comparison](../docs/comparison.md) §9.3 scores operational maturity against a pre-1.0 ecosystem. This file is the concrete form: what a broadcaster procures is an implementation, not a specification, so much of what reads as "MoQ does X" is really "this build does X" — and several gaps recorded here have since closed. That is implementations maturing _with_ a specification rather than after it; the gaps were real, and they closed fast.
+**Why it belongs in the repository at all.** [Comparison](../docs/comparison.md) §9.3 scores operational maturity against a pre-1.0 ecosystem. This file is the concrete form: what a broadcaster procures is an implementation, not a specification, so much of what reads as "MoQ does X" is really "this build does X" — and several gaps recorded here have since closed.
 
 Each item states what was found, how it was verified, and what remains open. Where a fix was verified here rather than taken on trust, the before/after rigs are named.
 
@@ -140,6 +140,10 @@ Export waited for every SI entry, so a track that never resolved left the progra
 
 **Report.** Quest `m3/qos-publisher-timeliness`: the relay counted what arrived, not when, so the source's unflagged clock steps, its silences and the contribution sender's stalls were found by hand. **Contributed.** Three ingress counters: `drift`, a byte-weighted histogram of each live timed frame's lateness against its track's lowest offset over 60 s; `timestamp_regressions`; `stalls`, gaps over 1 s in a publisher's broadcast while a track ingests (per track, sparse SCTE-35 and SI tracks gave 87 false stalls in 60 s). **Verified** on loopback, a 10 Mb/s TS through `moq import ts`: steady, 0 stalls, 0 regressions and 0.06 % of drift bytes at 1 s or more; after a 5 s importer freeze, 1 stall and 4.4 %. **State:** merged after the maintainer's takeover. **Open:** on `moq-lite-06`, the default, relay timestamps are unscaled, so `drift` is void ([#11108](https://github.com/moq-dev/moq/issues/11108), now a quest); no Prometheus rows; a constant-rate feed's healthy drift is 100–500 ms, the time a large frame takes to arrive.
 
+### SRT link health — contributed as [kodecs#225](https://github.com/moq-dev/kodecs/pull/225)
+
+**Report** ([#9776](https://github.com/moq-dev/moq/issues/9776)): `moq-srt` kept only an SRT link's bytes. **Contributed:** RTT and retransmitted bytes in `kodecs-srt`'s statistics. **State:** merged, unreleased; the `moq-srt` half, draft [#11154](https://github.com/moq-dev/moq/pull/11154), waits on the release.
+
 ---
 
 ## 3. Resilience and redundancy
@@ -272,7 +276,7 @@ Since [#8638](https://github.com/moq-dev/moq/pull/8638) `export ts` on moq-lite-
 
 ### What a receiving site's analysers flag on the exports — reported, two fixed
 
-`export ts` repeats PAT and PMT every 500 ms and each SI table at its TR 101 290 limit, on a frame, so the DVB analyser flags them: [#9085](https://github.com/moq-dev/moq/issues/9085). Our [#9185](https://github.com/moq-dev/moq/pull/9185), merged, has the schedule repeat the tables on the PCR grid, and SI at half its limit: on the live feed, PAT/PMT gaps peak at 138 ms and the SDT at 1,246 ms, against 651 ms and 2,116 ms before. `export ts --passthrough` writes each PCR interval in one burst, so the feed reads as VBR and an SRT sender's default socket buffer drops datagrams: [#9173](https://github.com/moq-dev/moq/issues/9173). Our [#9232](https://github.com/moq-dev/moq/pull/9232), merged, paces each in runs of seven packets: the largest 10 ms burst fell from 3.4 to 1.17 times the mean. The media-aware export still bursts, 2.53 times, so needs a pacer; [#9476](https://github.com/moq-dev/moq/issues/9476) is now quest `ts-export-pace`. It exports every track; [#9533](https://github.com/moq-dev/moq/issues/9533) is now quest `ts-export-select`. All [T83](test-83-mixed-plane-pair.md) Part E.
+`export ts` repeats PAT and PMT every 500 ms and each SI table at its TR 101 290 limit, on a frame, so the DVB analyser flags them: [#9085](https://github.com/moq-dev/moq/issues/9085). Our [#9185](https://github.com/moq-dev/moq/pull/9185), merged, has the schedule repeat the tables on the PCR grid, and SI at half its limit: on the live feed, PAT/PMT gaps peak at 138 ms and the SDT at 1,246 ms, against 651 ms and 2,116 ms before. `export ts --passthrough` writes each PCR interval in one burst, so the feed reads as VBR and an SRT sender's default socket buffer drops datagrams: [#9173](https://github.com/moq-dev/moq/issues/9173). Our [#9232](https://github.com/moq-dev/moq/pull/9232), merged, paces each in runs of seven packets: the largest 10 ms burst fell from 3.4 to 1.17 times the mean. The media-aware export still bursts, 2.53 times, so needs a pacer; [#9476](https://github.com/moq-dev/moq/issues/9476) is now quest `ts-export-pace`. It exports every track: [#9533](https://github.com/moq-dev/moq/issues/9533); [#11923](https://github.com/moq-dev/moq/pull/11923) `[unmerged]` selects, verified in [T93](test-93-selective-ts-export.md). All [T83](test-83-mixed-plane-pair.md) Part E.
 
 ---
 
@@ -548,7 +552,7 @@ Building [T20](test-20-segmented-http3.md)'s HTTP/3 path surfaced a defect that 
 
 **The defect.** FFmpeg's HLS demuxer builds child URL options with `ffio_copy_url_options()`, whitelisting names from the parent — including `prefer_libcurl` but not `http_version`, `tls_verify` or `ca_file` (`libavformat/libcurl.c`). Segments therefore fetch by libcurl at libcurl's default HTTP version. With `-prefer_libcurl 1 -http_version 3only`, the playlist negotiates HTTP/3 while segment connections offer `http/1.1`; origin logs show `proto=HTTP/3.0 alpn=h3` on the playlist and `ALPN: server accepted http/1.1` on media. Nothing in the client reports the split. Missing TLS options surface the bug on self-signed origins (`Error when loading first segment`); publicly trusted origins succeed over TCP quietly.
 
-**The fix** (local to this campaign's build, documented in T20) adds `http_version`, `tls_verify` and `ca_file` to that whitelist. **Verification:** against an nginx vhost with no TCP listener, a 60 s HLS run logs 54 of 54 requests as `HTTP/3.0 alpn=h3` and the capture holds 109,657 UDP datagrams and zero TCP; media md5 matches the HTTP/1.1 arm (`7f3402ea…`). Without the patch the same command cannot complete against a TCP-less origin and completes over TCP against a trusted one.
+**The fix** (local to this campaign's build, documented in T20) adds `http_version`, `tls_verify` and `ca_file` to that whitelist. **Verification:** against an nginx vhost with no TCP listener, a 60 s HLS run logs 54 of 54 requests as `HTTP/3.0 alpn=h3` and the capture holds 109,657 UDP datagrams and zero TCP; media md5 matches the HTTP/1.1 arm (`7f3402ea…`).
 
 **Status:** [FFmpeg #24752](https://code.ffmpeg.org/FFmpeg/FFmpeg/issues/24752); whitelist unchanged on master `45f3fecca` by reading; open PR [#24565](https://code.ffmpeg.org/FFmpeg/FFmpeg/pulls/24565) fixes a related whitelist gap for `local_addr`.
 
@@ -648,11 +652,10 @@ Four early requirements, filed before most measurements; three were closed by us
 | --- | --- | --- | --- |
 | [#1799](https://github.com/moq-dev/moq/issues/1799) | direction: media-aware vs passthrough | **closed by us** when children resolved | direction settled by children |
 | [#1861](https://github.com/moq-dev/moq/issues/1861) | second byte-verbatim passthrough lane | **retracted by us** | #2440 → EIT-only gap; wire economics reversed; 1+1 byte identity another way |
-| [#1839](https://github.com/moq-dev/moq/issues/1839) | generic TS egress sink with PCR-aware pacing | **partly landed, remainder retracted** | [#1845](https://github.com/moq-dev/moq/pull/1845); maintainer declined per-transport modules |
+| [#1839](https://github.com/moq-dev/moq/issues/1839) | generic TS egress sink with PCR-aware pacing | **partly landed, remainder retracted** | [#1845](https://github.com/moq-dev/moq/pull/1845); maintainer declined per-transport modules without a customer; a transport-agnostic pacer replaced it ([T13](test-13-downstream-grooming.md)) |
 | [#1838](https://github.com/moq-dev/moq/issues/1838) | TR 101 290 monitoring | **corrected in place**; closed via [#4496](https://github.com/moq-dev/moq/pull/4496); liveness and ingest counters merged since (§2) | half the original checks targeted moq egress timing; programme presence and moq-layer counters still open |
 
 - **#1861 was retracted on the economics.** Over a WAN beside SRT, the media-aware lane puts less than SRT on the wire, because it does not carry null stuffing a receiver regenerates ([T9](test-9-performance.md), [T14](test-14-data-plane-comparison.md)); and 1+1 byte identity was reached by deriving stream positions from the stream ([T12](test-12-dual-path-handoff.md)). Scrambled carriage and true MPTS stay out of reach for a demux/re-mux lane and belong to the packaging discussion (§7).
-- **#1839's remainder** went after the maintainer declined a module per transport without a customer; a transport-agnostic pacer replaced it ([T13](test-13-downstream-grooming.md)).
 - **#1838 was corrected rather than withdrawn.** PCR and mux-rate checks on moq's egress target a stream no IRD sees and would alarm on a healthy chain ([T7](test-7-timing-integrity.md), T13), so they are the pacer's. What pacing does not restore (sync, PAT/PMT, continuity, PID, transport error, CRC, PTS) is the defensible egress list. TR 101 290 misses a pacer padding a perfect carrier over a dead upstream (T12), which needs a programme-packet presence count; at ingest, moq-layer counters (resyncs, bytes discarded per track) carry more. The exporter still reports no TR 101 290 counters.
 
 ---
