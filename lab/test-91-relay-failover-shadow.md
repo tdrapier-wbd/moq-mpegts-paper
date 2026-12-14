@@ -78,7 +78,7 @@ Lane 3 then moved to this shape (procedure in the lab's private instructions). R
 
 Lane 2's shape is the same on its `0eb158ee` binaries, with media-aware importers (`--program 1`) and the export at `--delay 2s --follow 10s --stitch`. Two 105 s shadow runs stopped one importer each (the primary's, then the secondary's), and the primary's relay drained 30 s later. In both, the output never fell below 20 Mb/s in any second, never waited over 50 ms, and `tsp -P continuity` printed nothing. Neither export logged a copy switch, so which copy each read, and whether either importer stop was exercised, is not known. Lane 2 then moved to this shape: at start, its export switched from the secondary's copy to the primary's within 6 ms (`broadcast replaced`), and the output carried video and both audio streams.
 
-Not yet measured, for either lane: a hard kill of the primary's relay, the primary's loss with the lane live, a graded window around each switch, and the site's view of a switch.
+The primary's loss, in shadow, is [T92](test-92-host-loss-shadow.md)'s. Not yet measured, for either lane: a hard kill of the primary's relay, the primary's loss with the lane live, and the site's view of a switch.
 
 ## Corrections
 
