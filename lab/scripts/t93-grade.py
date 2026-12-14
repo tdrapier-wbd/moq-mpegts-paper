@@ -5,8 +5,9 @@
 
 Per cell, from `<cell>.ts`, `src-<cell>.ts` and the counters `t93-select.sh` snapped around it:
 
-* PMT     - the output's elementary streams (PID, stream_type, descriptor tags, ISO 639 codes) and
-            PCR PID, each stream's descriptor loop compared byte for byte with the source's.
+* PMT     - every distinct PMT section (version, PCR PID, elementary PIDs); for the first, each
+            elementary stream (PID, stream_type, descriptor tags, ISO 639 codes) and the PCR PID,
+            its descriptor loop compared byte for byte with the source's.
 * PIDs    - packets, unit starts, continuity errors (a payload packet whose counter is neither its
             predecessor's plus one nor a repeat of it), PCR count and largest PCR interval.
 * Rate    - total bits over the PCR span, and the null share.
@@ -119,6 +120,29 @@ def read_pmt(path):
         return None, progs
     sec = first_section(path, pid, 0x02)
     return (parse_pmt(sec) if sec else None), progs
+
+
+def all_pmts(path, pid):
+    """Every distinct PMT section on `pid`: (version, elementary PIDs), in order of first sight."""
+    seen, out, buf = set(), [], b""
+    for p in packets(path):
+        if ((p[1] & 0x1F) << 8 | p[2]) != pid:
+            continue
+        pl = payload(p)
+        if p[1] & 0x40:
+            buf = pl[1 + pl[0] :]
+        elif buf:
+            buf += pl
+        if len(buf) >= 3 and buf[0] == 0x02:
+            length = ((buf[1] & 0x0F) << 8 | buf[2]) + 3
+            if len(buf) >= length:
+                sec = buf[:length]
+                buf = b""
+                if sec not in seen:
+                    seen.add(sec)
+                    pmt = parse_pmt(sec)
+                    out.append([pmt["version"], hex(pmt["pcr_pid"]), [hex(x) for x in sorted(pmt["streams"])]])
+    return out
 
 
 def pid_stats(path):
@@ -241,6 +265,8 @@ def main():
             r["pids"] = {hex(p): s for p, s in sorted(stats.items())}
             r["_stats"] = stats
             r["_pmt_pid"] = progs[0][1] if progs else None
+            if progs:
+                r["pmt_sections"] = all_pmts(out, progs[0][1])
         if os.path.exists(f"{a.run}/{cell}.0.t") and os.path.exists(f"{a.run}/{cell}.1.t"):
             r["traffic"] = traffic(a.run, cell)
         if os.path.exists(f"{a.run}/{cell}.m.t") and os.path.exists(f"{a.run}/{cell}.1.t"):

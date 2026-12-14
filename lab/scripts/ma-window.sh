@@ -12,7 +12,7 @@
 #
 # The window itself: `sudo systemctl stop srt-lane-ma; ma-window.sh up 5191`; back:
 # `ma-window.sh down; sudo systemctl start srt-lane-ma`. srt-send-ma reads 127.0.0.1:5191 throughout.
-# Env: BIN (candidate bindir), PORT (4495, its relay), RUN (~/ma-window), VERSION (forced on the
+# Env: BIN (candidate bindir), EXPORT_BIN (the export's bindir, default BIN), PORT (4495, its relay), RUN (~/ma-window), VERSION (forced on the
 # candidate's relay and clients; empty for the default), BCAST, GROUP, RATE, DELAY, FOLLOW (10s:
 # the candidate's export follows a republish as a program switch, `--follow FOLLOW --stitch`;
 # empty: it exits), PUBLIC (**, the relay's anonymous grant; current main takes ''), MA_LAT_MS,
@@ -26,6 +26,7 @@
 # preferred, so the export's host names the primary; a 2 s QUIC idle timeout on every client).
 set -u
 BIN=${BIN:-$HOME/bin-9757807f}
+EXPORT_BIN=${EXPORT_BIN:-$BIN}
 VERSION=${VERSION-moq-lite-07-wip}
 GROUP=${GROUP:-239.255.0.1:5000}
 RATE=${RATE:-26000000}
@@ -78,7 +79,7 @@ up() {
 		| '$BIN/moq' $C --broadcast window.hang import ts --program 1" > "$RUN/import.log" 2>&1 &
 	echo $! > "$RUN/import.pid"
 	sleep 3
-	setsid bash -c "'$BIN/moq' $C --broadcast window.hang export ts --delay $DELAY $FOLLOWS $EXPORT_ARGS 2>'$RUN/export.log' \
+	setsid bash -c "'$EXPORT_BIN/moq' $C --broadcast window.hang export ts --delay $DELAY $FOLLOWS $EXPORT_ARGS 2>'$RUN/export.log' \
 		| groom $to" > "$RUN/pacer.log" 2>&1 &
 	echo $! > "$RUN/export.pid"
 }
@@ -110,7 +111,7 @@ serve() {
 		| '$BIN/moq' $C_IMPORT --broadcast window.hang import ts --program 1 >>'$RUN/import.log' 2>&1" &
 	if [ -n "$to" ]; then
 		sleep 3
-		loop export bash -c "'$BIN/moq' $C_EXPORT --broadcast window.hang export ts --delay $DELAY $FOLLOWS $EXPORT_ARGS 2>>'$RUN/export.log' \
+		loop export bash -c "'$EXPORT_BIN/moq' $C_EXPORT --broadcast window.hang export ts --delay $DELAY $FOLLOWS $EXPORT_ARGS 2>>'$RUN/export.log' \
 			| groom $to >>'$RUN/pacer.log' 2>&1" &
 	fi
 	wait

@@ -1,6 +1,6 @@
-# Test 93: Selective TS export, in shadow beside lane 2
+# Test 93: Selective TS export, in shadow beside lane 2 and on feed 2
 
-**State: run; criteria 1–3 and 5–8 pass, 4 fails only on its wording. On the pull request's build, `export ts --track` subscribes only to the selected tracks: nothing else crosses either relay hop, the PMT keeps the kept streams' PIDs and descriptors, and nothing kept loses a unit.**
+**State: run; criteria 1–3 and 5–8 pass, 4 fails only on its wording; Part B, on feed 2, passes. On the pull request's build, `export ts --track` subscribes only to the selected tracks: nothing else crosses either relay hop, the PMT keeps the kept streams' PIDs and descriptors, and nothing kept loses a unit. Feed 2 carries such a selection, through copy switches.**
 
 ## Objective
 
@@ -36,6 +36,21 @@ The relay's traffic is read from nftables counters on loopback datagrams from an
 7. **Safety.** Every live unit's restart count is the same at the end as at the start, the host keeps over 2 GB available, and the nftables table holds counters only and is removed at the end.
 8. **A constant-rate hand-off (supplementary, fixed after the main run and before its own).** A selection exports unpadded by default, and lane 2 hands the site a constant rate. Cell `cbr`, 60 s in a run of its own (`CELLS=cbr`): `--track video --track audio:lang=eng --mux-rate 25060160`, lane 2's rate. It passes if the output's rate is that rate within 0.1 %, with criterion 1's PMT and criterion 2's continuity, units and PCR interval.
 
+## Part B: a selection on feed 2
+
+The site agreed to a selection on feed 2, which feeds no IRD at present. Feed 2 would carry video (0x6F) and MP2 (0x79) only, padded to the lane's 25,060,160 b/s: `--track video --track pid=0x79 --mux-rate 25060160`. Only the export moves to `8029d7bb`; the lane's relays and importers stay on `0eb158ee`. `ma-window.sh` gains `EXPORT_BIN`, the export's build, which defaults to `BIN`.
+
+**B1, in shadow first** (`lab/scripts/t93-stitch.sh`, the secondary): lane 2's shape folded onto one host. Two relays on loopback, each with an importer publishing to both, all on `0eb158ee`. The export on `8029d7bb` reads both with lane 2's options (`--cluster-standby`, the first preferred, `--delay 2s --follow 10s --stitch`) and the selection. The preferred side's importer is killed 60 s in and the other's at 120 s, each restarted 10 s later, and the run lasts 200 s. A first run killed only the first importer and made no switch, because the relays served the other copy.
+
+**B2, on feed 2** (`lab/scripts/t93-feed2.sh`, graded by `t93-feed2-grade.py`): 120 s of the hand-off before the change and 180 s after it, in one capture. The capture is passive: `tcpdump` on loopback port 5191, which leaves the sender its datagrams. Bytes from the primary's lane relay to the secondary are counted over the 120 s before and the last 120 s. The change is a systemd drop-in setting `EXPORT_BIN` and `EXPORT_ARGS`, then a restart of `ma-window`. After it comes a 180 s capture across a copy switch: the primary's lane importer is killed 40 s in and the secondary's at 100 s, and their loops restart them.
+
+**Pass criteria, fixed before running:**
+
+1. **B1.** The export never exits. Every PMT section in the output, whatever its version, lists only 0x6F and 0x79. No excluded PID carries a packet, and the rate is 25,060,160 b/s within 0.1 %. Outside the switch, continuity errors are zero and the PCR interval is at most 40 ms; what the switch does is reported.
+2. **B2, the change.** Feed 2 is dark for at most 30 s, and only `ma-window` restarts (once). Afterwards every PMT section lists only 0x6F and 0x79, and no excluded PID carries a packet. The rate is 25,060,160 b/s within 0.1 %, with no continuity error and no PCR interval over 40 ms. The relay-hop saving is reported beside the excluded PIDs' rate before the change.
+3. **B2, the copy switch.** The export carries on through the switch, and the PMT stays as in criterion 2.
+4. **Safety.** No other live unit restarts, and `srt-send-ma` stays connected. The way back is to remove the drop-in and restart `ma-window`.
+
 ## Results
 
 One run of the six cells and one of `cbr`, December 2026, on `8029d7bb` `[unmerged]`. Relay traffic is steady state, from 20 s into the cell to its end.
@@ -59,8 +74,17 @@ One run of the six cells and one of `cbr`, December 2026, on `8029d7bb` `[unmerg
 7. **Safety: pass.** No live unit restarted, the host kept over 12 GB available, and the nftables table was removed.
 8. **A constant-rate hand-off: pass.** `--mux-rate` with a selection pads to the given rate exactly, the nulls taking the excluded tracks' place, with criterion 1's PMT and criterion 2's results.
 
+### Part B
+
+One B1 run and one B2 change and switch, December 2026; the export on `8029d7bb` `[unmerged]`, the lane's relays and importers on `0eb158ee`.
+
+1. **B1: pass.** The export ran to the end through three switches ("broadcast replaced", each a new PMT version, 0 to 3). Every version lists only 0x6F and 0x79, and no excluded PID carries a packet. Each switch steps the PCR (by −25, +75 and −1,250 ms) with `discontinuity_indicator` set, and breaks continuity once on each PID under the same flag; elsewhere there is no continuity error and no PCR interval over 25 ms. Between switches the rate is 25,060,160 b/s exactly; the switches' gaps are filled with nulls (3.1 % of the file), so the output never stops. The rate over the whole file, +0.64 %, spans the PCR steps and measures nothing.
+2. **B2, the change: pass.** Feed 2 was dark for 7.1 s. Only `ma-window` re-entered the active state, and no unit's restart count moved. After the change the PMT is version 0 with 0x6F and 0x79 (PCR 0x6F), no excluded PID carries a packet, the rate is 25,060,160 b/s, nulls are 1.3 %, there is no continuity error, and the largest PCR interval is 25 ms. Before it, the excluded PIDs carried 0.244 Mb/s of the hand-off (0.220 Mb/s of payload: AC-3 0.192, teletext 0.028). Traffic from the primary's relay fell from 25.28 to 25.12 Mb/s, 0.165 Mb/s; the two windows are sequential on live content and the counter includes about 0.13 Mb/s that is not the export's, so this run bounds the saving only roughly; the shadow cells measured it exactly (result 3 above).
+3. **B2, the copy switch: pass.** Killing the primary's importer made one switch, 3.4 s later; killing the secondary's made none, the relays serving the primary's restarted copy. The hand-off had no gap over 100 ms. The PMT went to version 1 with the same two streams, the PCR stepped back 1,275 ms with `discontinuity_indicator` set, each PID broke continuity once at that point, and the rate was 25,060,160 b/s on either side.
+4. **Safety: pass.** No other unit restarted in either step, and `srt-send-ma` stayed up throughout (active since before the trial, no restart). The selection is left on feed 2; the way back is in criterion 4.
+
 ## Conclusions
 
-**The pull request does what it claims on the live feed: the export subscribes only to the selected tracks, the importer then sends the relay nothing else, and the output PMT lists exactly what is kept at its source PIDs and descriptors.** The saving on each relay hop equals the excluded tracks' rate. On this feed, video is 99 % of the bytes, so one language of two saves about 1 %; an audio-only selection carries 0.9 % of the full multiplex. A selection's default output is unpadded, so a constant-rate hand-off needs `--mux-rate`, which works.
+**The pull request does what it claims on the live feed: the export subscribes only to the selected tracks, the importer then sends the relay nothing else, and the output PMT lists exactly what is kept at its source PIDs and descriptors.** The saving on each relay hop equals the excluded tracks' rate. On this feed, video is 99 % of the bytes, so one language of two saves about 1 %; an audio-only selection carries 0.9 % of the full multiplex. A selection's default output is unpadded, so a constant-rate hand-off needs `--mux-rate`, which works. **On feed 2, the selection runs under lane 2's options across hosts and survives copy switches:** each switch keeps the selection in the new PMT version and is a marked programme switch, as lane 2's switches are without one.
 
-**Limits.** Software, in shadow, one run per cell on one live feed whose second language is a relabelled PMT descriptor, not a second programme audio; the relay on loopback. No IRD has received a reduced PMT, and the cross-host relay path, the `--stitch` and `--follow` options lane 2 runs with, and a selection's behaviour across a publisher replacement were not exercised.
+**Limits.** One run per cell on one live feed whose second language is a relabelled PMT descriptor, not a second programme audio; the shadow cells' relay on loopback. Feed 2 feeds no IRD, so no IRD has received a reduced PMT, and feed 2's relay-hop saving is bounded only roughly (Part B, result 2).
