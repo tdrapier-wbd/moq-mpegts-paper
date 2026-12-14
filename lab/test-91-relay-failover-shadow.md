@@ -1,6 +1,6 @@
 # T91 — The lanes' relay failover, in shadow
 
-**State: designed; criteria fixed before the first run.**
+**State: run once, three rounds. With two relays, the passthrough export loses nothing at a restart or a crash of the relay it reads; the media-aware export loses nothing at a restart and up to 307 ms at a crash, which its one-relay control rides out. A graceful restart costs a one-relay export about 14 s, a crash 0–2 s. Criterion 1 fails as written by 2 ms and 10 ms against a 15-minute baseline that sat below the exports' own spread.**
 
 ## Objective
 
@@ -43,4 +43,29 @@ tmux new-session -d -s t91-events 'PRIV_P=<primary-private-ip> bash lab/scripts/
 
 ## Results
 
-Not yet run.
+One run, three rounds, graded by [`t91-grade.py`](scripts/t91-grade.py) over each event's window. Baselines (largest wait over the 15 min before the first event): `pt2` 8.0 ms, `pt1` 20.3, `ma2` 18.3, `ma1` 23.2. Largest wait per export at each relay 1 event, rounds 1, 2, 3:
+
+| Event | `pt2` (two relays) | `pt1` (one relay) | `ma2` (two relays) | `ma1` (one relay) |
+| --- | --- | --- | --- | --- |
+| Restart (SIGTERM) | 6, 10, 3 ms | dark 13.6 s each round (exit, then no media until the importer is back) | 9, 17, 28 ms | dark about 14 s each round (exit after `--follow`, then as `pt1`) |
+| Kill (SIGKILL) | 10, 7, 4 ms | exit and about 2 s lost; 1,195 ms; 1,456 ms | 123, 186, 307 ms | 9, 12, 19 ms |
+
+Neither two-relay export exited, showed a continuity error or a PCR step at any event, and its packet count per 10 s held through every restart. After 65 event-free hours, the largest wait over those hours was 30.4 ms for `pt2` and 30.6 ms for `ma2`.
+
+1. **Not met as written.** At two of six cells a wait exceeds its baseline: `pt2` 10 ms against 8.0 (round 2), `ma2` 28 ms against 18.3 (round 3). Both are under the meter's 40 ms threshold and inside each export's event-free maximum; nothing else moved.
+2. **Passthrough: met.** `pt2`'s largest wait (4–10 ms) is far below `pt1`'s (an exit, then 1.2 and 1.5 s with 10–12 continuity errors and the PCR jumping forward by the gap; no step back). **Media-aware: void by criterion 4**, and against it: `ma1` rode out every crash, its 2 s delay covering the relay's 2 s absence, while `ma2`'s move to relay 2 cost 123–307 ms of output, with no continuity error and no PCR step, its next 10 s count back to normal.
+3. **Met.** At every relay 2 event, `pt2` ≤ 7 ms and `ma2` ≤ 11 ms, within baseline, no exit; the controls showed nothing.
+4. **Restarts bite both controls** (13.6–14 s dark; the meter logs no wait across an exit, so the outage is from the exit's last read to the first full 10 s count after it). **Kills bite `pt1` in all three rounds and `ma1` in none**, so the media-aware kills are void.
+5. **Met.** Before each relay 1 event, `pt2` and `ma2` read 24.8–25.8 Mb/s from port 4711 and 0.02–0.06 Mb/s from 4712.
+6. **No import exited.** At each graceful restart both importers took the relay's GOAWAY, dialled it again, were told it was going away, and held the old session until the relay's 10 s drain closed it; they were back 13.7 s after the event.
+7. **Met for the rig.** One lane restart fell in the window (`srt-lane-pt`, 16:32:14Z), from a restart of lane 3's relay to enable its stats, which the rig did not touch. With the rig still up 65 h later, the hosts had 11.4 and 9.6 GB available.
+
+**Why a graceful restart costs a lone relay more than a crash.** On SIGTERM the relay sends GOAWAY with no new address, refuses every new session, drops its subscribers at once, and keeps the publisher's session until `--drain-timeout` (default 10 s) expires; it then exits, and its supervisor starts it 2 s later. With no second relay, nothing serves the broadcast for those 12 s and the importer's reconnect. A crash leaves only the restart delay and the idle timeout.
+
+**After the events.** At 01:25:00Z the next night the source's clock stepped back 6,719 s without a discontinuity indicator. On `82b50d41` both importers republished in-process; the passthrough exports carried the step (a PCR step back, 17 continuity errors), the media-aware ones one continuity error. The standing publisher (`3c0daa21b`) exited on both hosts on _frame timestamp … below the previous group's start_ and was restarted 5 s later.
+
+## Conclusions
+
+- **Two relays make a relay restart free for both lanes' exports**, where one relay costs about 14 s. For the passthrough lane a crash is free too; for the media-aware lane a crash costs up to 0.3 s that its one-relay control's 2 s delay already absorbs, at a 2 s restart.
+- **Restarting a lone relay gracefully is the most expensive way to restart it** under the default drain. A one-relay lane is restarted with a short `--drain-timeout`, or not by SIGTERM, until it has a second relay.
+- Both relays here were on one host, fed by one importer per lane, so a move between them crossed no importer. Losing the host loses both, and a second host's relay carries another importer's copy: this test says nothing about that move.
