@@ -34,7 +34,8 @@ def main():
     first = events[0][0]
     base = {}
     for e, recs in data.items():
-        base[e] = max((r["max_gap_ms"] for r in recs if r["ev"] == "sum" and first - BASELINE <= r["t"] < first - PRE), default=0)
+        quiet = (r["max_gap_ms"] for r in recs if r["ev"] == "sum" and first - BASELINE <= r["t"] < first - PRE)
+        base[e] = max(quiet, default=0)
     print("baseline (largest wait, 15 min before the first event):", {e: base[e] for e in EXPORTS})
     win_t = []
     for t, rnd, kind, relay in events:
