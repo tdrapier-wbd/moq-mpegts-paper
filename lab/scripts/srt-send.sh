@@ -36,9 +36,9 @@
 #   both exports), FOLLOW (empty; set, the ma export follows a republish as a program switch,
 #   `--follow FOLLOW --stitch`; a passthrough export takes none), MA_LAT_MS (1000), SEG_LAT_MS (8000),
 #   SEG_RELEASE_MS (1500), SEG_LOG (~/.srt-send/seg-b8.jsonl; empty: the unit's journal), LANE_PORT (4490),
-#   LANE_PORT2 (empty: one lane relay; set, a second relay `srt-lane-relay2` on it, the publisher on
-#   both, and the pt export reading both under `--cluster-standby`, LANE_PORT preferred, with
-#   `--follow 30s --stitch` and a 2 s QUIC idle timeout on the relays and pt clients, as T91 measured),
+#   LANE_PEER (empty: one lane relay; set, HOST:PORT of the other host's lane relay: each host's
+#   publisher sends to both relays, and the pt export reads both under `--cluster-standby`, SRC's
+#   preferred, with `--follow 30s --stitch` and a 2 s QUIC idle timeout on the pt relays and clients),
 #   MOQ_MA (~/bin-3c0daa21/moq, the standing relay's build), MOQ_PT (~/bin-a843d23b), LANE_PUBLIC (empty: the
 #   lane relay's anonymous grant, a prefix; `**` for builds before prefix grants, as 66af7231), PACER
 #   (~/pacer-97f3a38/mpegts-pacer), PT_RCVBUF (4194304: the pt sender's UDP receive buffer; the
@@ -58,9 +58,9 @@ MA_LAT_MS=${MA_LAT_MS:-1000}
 SEG_LAT_MS=${SEG_LAT_MS:-8000}
 SEG_RELEASE_MS=${SEG_RELEASE_MS:-1500}
 LANE_PORT=${LANE_PORT:-4490}
-LANE_PORT2=${LANE_PORT2:-}
+LANE_PEER=${LANE_PEER:-}
 PT_IDLE=()
-[ -z "$LANE_PORT2" ] || PT_IDLE=(--quic-idle-timeout 2s)
+[ -z "$LANE_PEER" ] || PT_IDLE=(--quic-idle-timeout 2s)
 MA_JWT_FILE=${MA_JWT_FILE:-$HOME/.moq-live/probe.jwt}
 SEG_URL_FILE=${SEG_URL_FILE:-$HOME/.srt-send/seg.url}
 MOQ_MA=${MOQ_MA:-$HOME/bin-3c0daa21/moq}
@@ -76,7 +76,7 @@ LIB=/usr/local/lib/srt-send
 PT_BCAST=lane.pt.hang
 LANES="rx ma pt seg"
 UNITS="srt-send-rx srt-lane-ma srt-send-ma srt-lane-pt srt-send-pt srt-lane-seg srt-send-seg
-	srt-lane-relay srt-lane-relay2 srt-lane-pt-pub"
+	srt-lane-relay srt-lane-pt-pub"
 
 # The playlist URL carries the token, so the receiver's arguments are set inside the interpreter.
 B8_URL_FROM_FILE='import runpy, sys
@@ -160,7 +160,7 @@ uninstall() {
 config_env() {
 	local v
 	for v in HOME SRC BCAST MA_JWT_FILE SEG_URL_FILE GROUP RATE DELAY FOLLOW MA_LAT_MS SEG_LAT_MS \
-		SEG_RELEASE_MS SEG_LOG LANE_PORT LANE_PORT2 MOQ_MA MOQ_PT PACER PT_RCVBUF ADDR SRT_MODE SRT_ADDR SRT_LATENCY \
+		SEG_RELEASE_MS SEG_LOG LANE_PORT LANE_PEER MOQ_MA MOQ_PT PACER PT_RCVBUF ADDR SRT_MODE SRT_ADDR SRT_LATENCY \
 		PASSPHRASE_FILE STREAMID; do
 		printf -- '--setenv=%s=%s\n' "$v" "${!v:-}"
 	done
@@ -181,8 +181,8 @@ produce() {
 		;;
 	pt)
 		local dial=(--connect "https://$SRC:$LANE_PORT/anon") pt_follow=()
-		if [ -n "$LANE_PORT2" ]; then
-			dial=(--cluster-connect "https://$SRC:$LANE_PORT/anon?cost=1,https://$SRC:$LANE_PORT2/anon?cost=100"
+		if [ -n "$LANE_PEER" ]; then
+			dial=(--cluster-connect "https://$SRC:$LANE_PORT/anon?cost=1,https://$LANE_PEER/anon?cost=100"
 				--cluster-standby)
 			pt_follow=(--follow 30s --stitch)
 		fi
@@ -201,7 +201,7 @@ produce() {
 # Runs inside srt-lane-pt-pub, on the source host: the opaque lane's publisher beside the live one.
 publish() {
 	local dial=(--connect "https://$ADDR:$LANE_PORT/anon")
-	[ -z "$LANE_PORT2" ] || dial=(--cluster-connect "https://$ADDR:$LANE_PORT/anon,https://$ADDR:$LANE_PORT2/anon")
+	[ -z "$LANE_PEER" ] || dial=(--cluster-connect "https://$ADDR:$LANE_PORT/anon,https://$LANE_PEER/anon")
 	tsp -I ip "$GROUP" --local-address 127.0.0.1 --buffer-size 16777216 -O file - |
 		"$MOQ_PT/moq" --connect-tls-insecure "${PT_IDLE[@]}" "${dial[@]}" \
 			--broadcast "$PT_BCAST" import ts --passthrough
@@ -276,20 +276,16 @@ origin() {
 	ADDR=${ADDR:-$(ip -4 -o addr show ens5 | awk '{print $4}' | cut -d/ -f1)}
 	case ${1:-} in
 	start | install)
-		[ "$1" = start ] || install_prep srt-lane-pt-pub srt-lane-relay srt-lane-relay2
-		local relay=srt-lane-relay port
-		for port in "$LANE_PORT" $LANE_PORT2; do
-			unit "$relay" "$MOQ_PT/moq-relay" --listen "$ADDR:$port" --listen-tls-generate "$ADDR" \
-				--auth-public "$LANE_PUBLIC" "${PT_IDLE[@]}" --quic-gso=false --log-level warn
-			relay=srt-lane-relay2
-		done
+		[ "$1" = start ] || install_prep srt-lane-pt-pub srt-lane-relay
+		unit srt-lane-relay "$MOQ_PT/moq-relay" --listen "$ADDR:$LANE_PORT" --listen-tls-generate "$ADDR" \
+			--auth-public "$LANE_PUBLIC" "${PT_IDLE[@]}" --quic-gso=false --log-level warn
 		sleep 2
 		mapfile -t envs < <(config_env)
 		unit srt-lane-pt-pub "${envs[@]}" /bin/bash "$HERE/srt-send.sh" _publish
 		sleep 3
 		status
 		;;
-	stop) stop srt-lane-pt-pub srt-lane-relay srt-lane-relay2 ;;
+	stop) stop srt-lane-pt-pub srt-lane-relay ;;
 	*) die "origin start|install|stop" ;;
 	esac
 }
@@ -306,7 +302,7 @@ stop | uninstall)
 	units=()
 	for l in $lanes; do
 		case $l in
-		origin) units+=(srt-lane-pt-pub srt-lane-relay srt-lane-relay2) ;;
+		origin) units+=(srt-lane-pt-pub srt-lane-relay) ;;
 		*) units+=("srt-send-$l" "srt-lane-$l") ;;
 		esac
 	done

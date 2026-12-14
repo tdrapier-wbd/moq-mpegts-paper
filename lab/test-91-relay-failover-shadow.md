@@ -1,6 +1,6 @@
 # T91 — The lanes' relay failover, in shadow
 
-**State: run once, three rounds. With two relays, the passthrough export loses nothing at a restart or a crash of the relay it reads; the media-aware export loses nothing at a restart and up to 307 ms at a crash, which its one-relay control rides out. A graceful restart costs a one-relay export about 14 s, a crash 0–2 s. Criterion 1 fails as written by 2 ms and 10 ms against a 15-minute baseline that sat below the exports' own spread.**
+**State: run once, three rounds. With two relays, the passthrough export loses nothing at a restart or a crash of the relay it reads; the media-aware export loses nothing at a restart and up to 307 ms at a crash, which its one-relay control rides out. A graceful restart costs a one-relay export about 14 s, a crash 0–2 s. Criterion 1 fails as written by 2 ms and 10 ms against a 15-minute baseline that sat below the exports' own spread. Across hosts, one ungraded run lost nothing to the primary's importer and relay dying, and lane 3 now runs that shape.**
 
 ## Objective
 
@@ -69,3 +69,9 @@ Neither two-relay export exited, showed a continuity error or a PCR step at any 
 - **Two relays make a relay restart free for both lanes' exports**, where one relay costs about 14 s. For the passthrough lane a crash is free too; for the media-aware lane a crash costs up to 0.3 s that its one-relay control's 2 s delay already absorbs, at a 2 s restart.
 - **Restarting a lone relay gracefully is the most expensive way to restart it** under the default drain. A one-relay lane is restarted with a short `--drain-timeout`, or not by SIGTERM, until it has a second relay.
 - Both relays here were on one host, fed by one importer per lane, so a move between them crossed no importer. Losing the host loses both, and a second host's relay carries another importer's copy: this test says nothing about that move.
+
+## Across hosts: one ungraded run, then the lane
+
+Lane 3's shape across hosts, on its `78148052` binaries: a relay on each host, each host's importer (from its own SRT feed) publishing `--passthrough` to both relays, and an export on the secondary reading both under `--cluster-standby` (the primary's relay at cost 1) with `--follow 30s --stitch`, all at a 2 s idle timeout. In a 103 s shadow run, the primary's importer was killed 49 s in and its relay (SIGKILL) 30 s later: the export's output read 25.0 Mb/s in every second from the second on, never waited over 50 ms, and `tsp -P continuity` reported nothing. No criteria were fixed and nothing was graded.
+
+Lane 3 then moved to this shape (procedure in the lab's private instructions). Restarting the primary's importer on the live lane switched the export to the secondary's copy and, 1.2 s later, to the new primary copy (`the replacement took over the release`, twice), with no unit restart; 15 s of the lane's output afterwards carried 249,117 packets and no continuity error. After the first switch the export stopped logging its `TS passthrough release clock` line. Not yet measured: the primary's loss with the lane live, a graded window around each switch, and the site's view of a switch.
