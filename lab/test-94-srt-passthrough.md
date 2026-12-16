@@ -1,6 +1,6 @@
 # Test 94: SRT passthrough import and export, beside the chains they would replace
 
-**State: designed; criteria fixed, not yet run.**
+**State: Parts A and B run once (December 2026, `ee65af9da2`); write-up pending.**
 
 ## Objective
 
@@ -70,4 +70,4 @@ Gate: Parts A and B pass, criterion 10 says which key length the edge will see, 
 
 ## Results
 
-Not yet run.
+Run 1 graded; results to be written up.

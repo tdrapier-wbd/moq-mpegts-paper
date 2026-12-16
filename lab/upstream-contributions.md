@@ -144,17 +144,21 @@ Export waited for every SI entry, so a track that never resolved left the progra
 
 **Report** ([#9776](https://github.com/moq-dev/moq/issues/9776)): `moq-srt` kept only an SRT link's bytes. **Contributed:** RTT and retransmitted bytes in `kodecs-srt`'s statistics. **State:** merged, unreleased; the `moq-srt` half, draft [#11154](https://github.com/moq-dev/moq/pull/11154), waits on the release.
 
+### SRT caller key length — proposed
+
+**Report** ([#11905 comment](https://github.com/moq-dev/moq/pull/11905#issuecomment-7771276595)): an encrypted `moq` SRT caller always keys AES-128, and a libsrt listener set to AES-256 adopts it without error ([T94](test-94-srt-passthrough.md) B3). **Proposed:** a caller `pbkeylen` and a listener minimum. **State:** awaiting the maintainer; PR offered.
+
 ---
 
 ## 3. Resilience and redundancy
 
 ### The exporter died on session loss — closed
 
-`moq export ts` exited the instant its session dropped; a broadcast subscriber must ride out relay maintenance unattended. The reconnect loop stayed alive; the sink task was fatal ([#2459](https://github.com/moq-dev/moq/issues/2459)). Closed by [#2469](https://github.com/moq-dev/moq/pull/2469) (broadcast _linger_): the relay keeps the broadcast announced for the reconnect window and a re-attaching source splices back; a clean unannounce still tears down immediately. Measured surviving relay kill and restart with byte-identical output. [#2647](https://github.com/moq-dev/moq/pull/2647): re-attach within seconds of a relay returning; a dead relay errors in tens of seconds — the axis for a supervisor deciding to re-home a subscriber.
+`moq export ts` exited the instant its session dropped: its sink task was fatal ([#2459](https://github.com/moq-dev/moq/issues/2459)). Closed by [#2469](https://github.com/moq-dev/moq/pull/2469) (broadcast _linger_): the relay keeps the broadcast announced for the reconnect window; a re-attaching source splices back. Measured surviving relay kill and restart with byte-identical output. [#2647](https://github.com/moq-dev/moq/pull/2647): re-attach within seconds of a relay returning; a dead relay errors in tens of seconds.
 
 ### A cancelled write dropped bytes and said nothing — closed, in a different repository
 
-Exporting over the WebSocket fallback transport produced a flood of `WrongSize` / `FrameTooLarge` group evictions and then killed the process, while the identical broadcast over QUIC on the same path was clean. Reported as [#2265](https://github.com/moq-dev/moq/issues/2265) as two defects rather than one. The framing half root-caused in `web-transport`: `SendStream::write_buf` removed bytes from the caller's buffer and _then_ awaited queue capacity, so dropping that future stranded the chunk with no error — the stream finishing cleanly **with a hole in the middle** ([moq-dev/web-transport#323](https://github.com/moq-dev/web-transport/pull/323)). **The trigger is egress backpressure, not WebSocket.** Both halves closed with that fix; the resilience half was never addressed on its own.
+Exporting over the WebSocket fallback flooded `WrongSize` / `FrameTooLarge` evictions and killed the process; QUIC on the same path was clean ([#2265](https://github.com/moq-dev/moq/issues/2265), two defects). The framing half root-caused in `web-transport`: `SendStream::write_buf` removed bytes from the caller's buffer and _then_ awaited queue capacity, so dropping that future stranded the chunk with no error — the stream finishing cleanly **with a hole in the middle** ([moq-dev/web-transport#323](https://github.com/moq-dev/web-transport/pull/323)). **The trigger is egress backpressure, not WebSocket.** Both halves closed with that fix; the resilience half was never addressed on its own.
 
 ### Active/active source failover: shipped, bounded; defects reported
 
