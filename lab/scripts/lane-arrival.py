@@ -7,8 +7,10 @@ Per port: the rate over 100 ms windows, the largest 10 ms burst against the mean
 inter-arrival gap, the null-packet share, continuity errors, and PCR jitter against arrival: each
 PCR's value less its arrival time, a straight line (the two clocks' offset and drift) removed, as
 peak-to-peak and 99th percentile of the absolute residual.
+With LANE_ARRIVAL_SAVE=DIR, each port's payload over the same window is also written to DIR/PORT.ts.
 """
 
+import os
 import select
 import socket
 import sys
@@ -56,6 +58,11 @@ def main():
 		for s in r:
 			pkt = s.recv(65536)
 			data[socks[s]].append((time.monotonic(), pkt))
+	save = os.environ.get("LANE_ARRIVAL_SAVE")
+	if save:
+		for p in ports:
+			with open(os.path.join(save, f"{p}.ts"), "wb") as f:
+				f.write(b"".join(d for _, d in data[p]))
 	for p in ports:
 		arr = data[p]
 		if len(arr) < 2:
