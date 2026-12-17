@@ -6,11 +6,13 @@
 # is stamped on the tertiary; the primary's source steps also on the primary.
 #
 # Usage: tmux new-session -d -s t94 'caffeinate -i bash lab/scripts/t94-events.sh > ~/t94-run.log 2>&1'
-# Env: BIN (the tertiary's bin dir, default ~/bin-ee65af9d), STEADY (1200)
+# Env: BIN (the tertiary's bin dir, default ~/bin-ee65af9d), STEADY (1200), EVENTS (1; 0 runs the
+#      steady state alone)
 set -uo pipefail
 
 BIN=${BIN:-'$HOME/bin-ee65af9d'}
 STEADY=${STEADY:-1200}
+EVENTS=${EVENTS:-1}
 rig() { ssh "moq-$1" "BIN=$BIN STEADY=$STEADY bash ~/t94-scripts/t94-srt.sh ${*:2}"; }
 note() { rig tertiary event note "'$*'"; }
 
@@ -23,6 +25,14 @@ ssh moq-tertiary "cd ~/t94 && BIN=$BIN STEADY=$STEADY setsid nohup bash ~/t94-sc
 until ssh moq-tertiary "timeout $((STEADY + 300)) bash -c 'tail -n +1 -F ~/t94/steady.log | grep -qm1 STEADY_DONE'"; do
 	sleep 5
 done
+
+if [ "$EVENTS" = 0 ]; then
+	rig primary source down
+	rig tertiary down
+	rig tertiary grade
+	echo T94_DONE
+	exit 0
+fi
 
 rig primary source stop-srt a
 note a2 caller stopped

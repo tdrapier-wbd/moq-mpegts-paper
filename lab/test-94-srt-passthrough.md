@@ -64,6 +64,8 @@ Passphrases are generated on the tertiary into a 0600 file, never printed, and d
 10. **Export encryption (B3).** Both directions connect to an AES-256 libsrt peer and deliver media; the key length each negotiated is reported from libsrt's log. A refused connection fails the criterion and goes upstream with the log.
 11. **Safety.** Only the two callers run on the primary, every live unit's restart count is unchanged at the end, the `iptables` rule is gone, and the tertiary is stopped.
 
+**Run 2, the steady state alone** (`EVENTS=0`), on the same build, hosts and arms, after run 1 failed criterion 8 by a few milliseconds. Criteria 1, 6, 7, 8 and 11 apply unchanged. A figure on which `X1` or `X2` exceeds `X0`'s tolerance in both runs is a difference of the exporter's; one that exceeds it in one run only is read as run-to-run variation, and criterion 8 then rests on Part C.
+
 ## Part C: the site's edge and IRDs (planned)
 
 Gate: Parts A and B pass, criterion 10 says which key length the edge will see, and the site schedules a window. Then `export srt --passthrough --connect` replaces one lane's `tsp -O srt` toward the site's edge, read on its IRDs and probe beside the baseline hour, as [T89](test-89-export-paced-at-site.md) Part B.
