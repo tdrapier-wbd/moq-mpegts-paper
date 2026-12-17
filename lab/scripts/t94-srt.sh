@@ -205,7 +205,9 @@ event)
 		;;
 	b3)
 		slt="srt-live-transmit -loglevel:debug"
-		bg b3-rx "$slt 'srt://:9415?mode=listener&passphrase=$(cat "$PASS")&pbkeylen=32&latency=1000' udp://127.0.0.1:5415"
+		# srt-live-transmit prints its URLs, passphrase included.
+		redact="2>&1 | sed -uE 's/passphrase=[^&]*/passphrase=<redacted>/g'"
+		bg b3-rx "$slt 'srt://:9415?mode=listener&passphrase=$(cat "$PASS")&pbkeylen=32&latency=1000' udp://127.0.0.1:5415 $redact"
 		sleep 1
 		bg b3-tx "MOQ_SRT_PASSPHRASE=\$(cat $PASS) $CLIENT --broadcast t94.grp export srt --passthrough --connect 'srt://127.0.0.1:9415?streamid=t94-enc' --latency 1s"
 		sleep 8
@@ -214,7 +216,7 @@ event)
 		stop b3-rx
 		bg b3l-tx "MOQ_SRT_PASSPHRASE=\$(cat $PASS) $CLIENT --broadcast t94.grp export srt --passthrough --listen 127.0.0.1:9416 --latency 1s"
 		sleep 2
-		bg b3l-rx "$slt 'srt://127.0.0.1:9416?passphrase=$(cat "$PASS")&pbkeylen=32&latency=1000' udp://127.0.0.1:5416"
+		bg b3l-rx "$slt 'srt://127.0.0.1:9416?passphrase=$(cat "$PASS")&pbkeylen=32&latency=1000' udp://127.0.0.1:5416 $redact"
 		sleep 8
 		stamp "b3 listener-mode export: $(python3 "$HERE/lane-arrival.py" 5 5416 2>&1 | cut -c1-120)"
 		stop b3l-rx

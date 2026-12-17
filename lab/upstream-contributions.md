@@ -144,9 +144,9 @@ Export waited for every SI entry, so a track that never resolved left the progra
 
 **Report** ([#9776](https://github.com/moq-dev/moq/issues/9776)): `moq-srt` kept only an SRT link's bytes. **Contributed:** RTT and retransmitted bytes in `kodecs-srt`'s statistics. **State:** merged, unreleased; the `moq-srt` half, draft [#11154](https://github.com/moq-dev/moq/pull/11154), waits on the release.
 
-### SRT caller key length — proposed
+### SRT caller key length — open
 
-**Report** ([#11905 comment](https://github.com/moq-dev/moq/pull/11905#issuecomment-7771276595)): an encrypted `moq` SRT caller always keys AES-128, and a libsrt listener set to AES-256 adopts it without error ([T94](test-94-srt-passthrough.md) B3). **Proposed:** a caller `pbkeylen` and a listener minimum. **State:** awaiting the maintainer; PR offered.
+**Report** ([#12395](https://github.com/moq-dev/moq/issues/12395), from a [#11905 comment](https://github.com/moq-dev/moq/pull/11905#issuecomment-7771276595)): an encrypted `moq` SRT caller always keys AES-128, which a libsrt AES-256 listener silently adopts ([T94](test-94-srt-passthrough.md) B3). **Proposed:** a caller `pbkeylen` and a listener minimum. **State:** awaiting the maintainer; PR offered.
 
 ---
 

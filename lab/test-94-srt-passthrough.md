@@ -1,6 +1,6 @@
 # Test 94: SRT passthrough import and export, beside the chains they would replace
 
-**State: Parts A and B run once (December 2026, `ee65af9da2`); write-up pending.**
+**State: Parts A and B run once (December 2026, `ee65af9da2`): fidelity, import behaviour and encryption pass; export timing misses today's chain by a few milliseconds, and a caller-mode export exits when its receiver leaves.**
 
 ## Objective
 
@@ -70,4 +70,38 @@ Gate: Parts A and B pass, criterion 10 says which key length the edge will see, 
 
 ## Results
 
-Run 1 graded; results to be written up.
+Run 1: the steady state ran its 20 minutes, then every event. Criteria 1–7, 10 and 11 pass; 8 and 9 fail.
+
+| # | Criterion | Run 1 |
+| --- | --- | --- |
+| 1 | Import fidelity | **Pass.** `a-srt.ts` and `a-grp.ts`: 19,919,108 packets each (about 20 minutes), the source's own bytes in order, no gap, no foreign packet, no continuity error; `src.ts` none either |
+| 2 | Caller restart (A2) | **Pass.** The importer stayed up; the caller's shutdown ended the ingest (`serving the finished broadcast`, 30 s linger), and the returning caller published again on the same path when it connected. The follower took the replacement 2.6 s later and carried on: a 14.3 s gap for a 13.7 s absence, one continuity error per PID at the seam |
+| 3 | Stale session (A3) | **Pass.** The second caller published 1.2 s after its predecessor went silent; the follower switched to it 3.5 s after, with a 1.5 s gap. The silent session closed at SRT's 5 s idle timeout and logged its ingest ended while the second went on publishing the path; the follower saw no further gap to the end |
+| 4 | Stream IDs (A4) | **Pass.** No ID, an empty one, `foo` and `#!::m=publish` each published (13–15 MB in 5 s); `#!::m=request` published nothing; every listener stayed up |
+| 5 | Import encryption (A5) | **Pass.** Callers with the passphrase published at AES-256 and at AES-128 alike; the wrong passphrase and none published nothing; listeners up. A listener has no minimum key length |
+| 6 | Timing controls | **Pass.** `N0`: PCR against arrival 102.5 ms peak to peak, largest gap 100.7 ms. `S0`: largest gap 18.8 ms, no continuity error |
+| 7 | Export fidelity | **Pass.** `X1`, `X2` (and `S0`, `X0`): the source's bytes, no gap, no foreign packet, no continuity error |
+| 8 | Export timing | **Fail**, by a few milliseconds: below |
+| 9 | Receiver restart (B2) | **Fail** on `X1`; `X2` passes: below |
+| 10 | Export encryption (B3) | **Pass**, with a silent downgrade: below |
+| 11 | Safety | **Pass.** Only the callers ran on the primary, its units' restart counts are unchanged, the rule is gone, the tertiary is stopped |
+
+**Export timing (criterion 8).** `lane-arrival.py` over the 1,200 s steady state, all five arms at once:
+
+| Arm | PCR p-p (ms) | PCR p99 (ms) | Largest gap (ms) | 10 ms burst (× mean) | 100 ms rate (Mb/s) |
+| --- | --- | --- | --- | --- | --- |
+| `S0` one SRT hop | 13.64 | 0.85 | 18.8 | 2.48 | 22.4–27.7 |
+| `X0` today's chain | 4.28 | 1.35 | 7.3 | 1.39 | 24.4–25.6 |
+| `X1` export, caller | 3.26 | 1.29 | **9.4** | 1.52 | 24.5–25.5 |
+| `X2` export, listener | **7.04** | 1.30 | 7.6 | **1.56** | 23.9–26.3 |
+| `N0` 100 ms clump | 102.50 | 48.87 | 100.7 | 10.49 | 0.1–50.6 |
+
+`X0`'s figures set the limits: 4.78 ms, 1.85 ms, 7.8 ms, 1.53× and a rate within 10 %. Three figures exceed them (bold): `X1`'s largest gap and `X2`'s peak to peak and burst. `X2`'s 100 ms rate spread is twice `X0`'s but inside the tolerance. No arm comes near the 40 ms gap limit, and on every figure but the 99th percentile both subjects are smoother than `S0`, the source after one plain SRT hop. So `export srt --passthrough` releases within a few milliseconds of today's chain but not, on this run, as tightly on every figure; one run cannot say whether the excess is the exporter or run-to-run variation, and the IRD's verdict is Part C's.
+
+**Receiver restart (criterion 9).** `X2` served the returning caller within 5 s (25.0 Mb/s, largest gap 2.4 ms). `X1` neither redialled nor exited with an error: when its listener stopped, the exporter took SRT's shutdown, logged the connection and its MoQ session closed at `INFO`, and exited (the rig did not record the exit status). A caller-mode hand-off therefore needs a supervisor that restarts it on any exit, not on failure only.
+
+**Export encryption (criterion 10).** Both directions connected to a libsrt peer set to `pbkeylen=32` and delivered media. In caller mode libsrt logged `SndKeyLen=16`: the AES-256 listener ran AES-128 without an error on either side, as `moq-srt`'s caller always advertises AES-128. In listener mode the key length is in neither log; `kodecs-srt` follows the caller's. Reported in [moq#12395](https://github.com/moq-dev/moq/issues/12395).
+
+## Corrections
+
+The procedure said the passphrases were never printed. `srt-live-transmit` echoes its URLs, so B3's two receiver logs held the single-use passphrase. The archived copies are redacted and the rig now filters both logs. Rule: a third-party tool that takes a secret in a URL gets its output filtered, whatever the rig prints itself.
