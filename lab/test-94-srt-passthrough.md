@@ -1,6 +1,6 @@
 # Test 94: SRT passthrough import and export, beside the chains they would replace
 
-**State: Parts A and B run (December 2026, `ee65af9da2`), the steady state twice: fidelity, import behaviour and encryption pass; the caller-mode export's timing is within today's chain's tolerance, the listener-mode export releases slightly larger 10 ms bursts in both runs, and a caller-mode export exits when its receiver leaves.**
+**State: Parts A and B run (December 2026, `ee65af9da2`), the steady state twice: fidelity, import behaviour and encryption pass; the caller-mode export's timing is within today's chain's tolerance, the listener-mode export releases slightly larger 10 ms bursts in both runs, and a caller-mode export exits when its receiver leaves. On late-December `main` (run 3) the export negotiates AES-256 in both modes and a listener refuses a shorter key; a caller given no key length still offers AES-128.**
 
 ## Objective
 
@@ -66,6 +66,8 @@ Passphrases are generated on the tertiary into a 0600 file, never printed, and d
 
 **Run 2, the steady state alone** (`EVENTS=0`), on the same build, hosts and arms, after run 1 failed criterion 8 by a few milliseconds. Criteria 1, 6, 7, 8 and 11 apply unchanged. A figure on which `X1` or `X2` exceeds `X0`'s tolerance in both runs is a difference of the exporter's; one that exceeds it in one run only is read as run-to-run variation, and criterion 8 then rests on Part C.
 
+**Run 3, export key length (B3 again)**, on a `main` build with a caller's `--pbkeylen` and a listener's minimum, on the tertiary alone: `lab/scripts/t94-b3k.sh` imports `contrib-10m.ts` (no primary needed) and runs six cells of 10 s, each against an `srt-live-transmit` peer at debug logging. Caller mode, to a listener at `pbkeylen=32`: K1 `--pbkeylen 32`; K2 no key length; K3 `?pbkeylen=32` in the URL. Listener mode: K4 `--pbkeylen 32`, called at `pbkeylen=32`; K5 `--pbkeylen 32`, called at `pbkeylen=16`; K6 no key length, called at `pbkeylen=32`. Criterion 10 is replaced by: K1, K3, K4 and K6 deliver media with a 32-byte key in either log; K5 is refused during the handshake and delivers nothing. K2's key length is reported, not graded (AES-128 is the documented default). Criterion 11 applies to the tertiary.
+
 ## Part C: the site's edge and IRDs (planned)
 
 Gate: Parts A and B pass, criterion 10 says which key length the edge will see, and the site schedules a window. Then `export srt --passthrough --connect` replaces one lane's `tsp -O srt` toward the site's edge, read on its IRDs and probe beside the baseline hour, as [T89](test-89-export-paced-at-site.md) Part B.
@@ -85,7 +87,7 @@ Run 1: the steady state ran its 20 minutes, then every event. Criteria 1–7, 10
 | 7 | Export fidelity | **Pass.** `X1`, `X2` (and `S0`, `X0`): the source's bytes, no gap, no foreign packet, no continuity error |
 | 8 | Export timing | **Fail** on one figure, `X2`'s 10 ms burst, over the tolerance in both runs; `X1` passes: below |
 | 9 | Receiver restart (B2) | **Fail** on `X1`; `X2` passes: below |
-| 10 | Export encryption (B3) | **Pass**, with a silent downgrade: below |
+| 10 | Export encryption (B3) | **Pass**, with a silent downgrade on `ee65af9da2`; on `main` (run 3) **pass**, a caller choosing AES-256 and a listener refusing a shorter key: below |
 | 11 | Safety | **Pass.** Only the callers ran on the primary, its units' restart counts are unchanged, the rule is gone, the tertiary is stopped |
 
 **Export timing (criterion 8).** `lane-arrival.py` over each 1,200 s steady state, all five arms at once:
@@ -108,6 +110,8 @@ Each run's `X0` sets its limits: 4.78 ms, 1.85 ms, 7.8 ms, 1.53× in run 1; 4.03
 **Receiver restart (criterion 9).** `X2` served the returning caller within 5 s (25.0 Mb/s, largest gap 2.4 ms). `X1` neither redialled nor exited with an error: when its listener stopped, the exporter took SRT's shutdown, logged the connection and its MoQ session closed at `INFO`, and exited (the rig did not record the exit status). A caller-mode hand-off therefore needs a supervisor that restarts it on any exit, not on failure only.
 
 **Export encryption (criterion 10).** Both directions connected to a libsrt peer set to `pbkeylen=32` and delivered media. In caller mode libsrt logged `SndKeyLen=16`: the AES-256 listener ran AES-128 without an error on either side, as `moq-srt`'s caller always advertises AES-128. In listener mode the key length is in neither log; `kodecs-srt` follows the caller's. Reported in [moq#12395](https://github.com/moq-dev/moq/issues/12395).
+
+**Run 3, key length on `main` `0696908f5`.** Every cell met run 3's criterion. K1 (`--pbkeylen 32`) and K3 (`?pbkeylen=32`) connected as AES-256: libsrt logged `SndKeyLen=32`, and the export `key_size="aes-256"`. K2, with no key length, still connected to the AES-256 listener as AES-128 (`SndKeyLen=16`), as documented. In listener mode K4 and K6 delivered with the libsrt caller at `pbkeylen=32` and both key-material states `SECURED`; neither log prints the length, which the caller sets and the listener follows. K5's caller at `pbkeylen=16` was refused in the handshake (libsrt: `REJECT ... ERROR:UNSECURE`; the export: `the caller does not encrypt, or its AES key is shorter than the minimum`), about a thousand times in its 10 s, and nothing arrived. Each delivering cell ran at the clip's 9.95 Mb/s with a largest gap of 3.1 ms. The six receiver logs hold the passphrase only redacted. So the export can meet an AES-256 edge in either mode, but only when told to in caller mode: a site's key length has to be configured on both ends.
 
 ## Corrections
 

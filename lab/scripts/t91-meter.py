@@ -69,6 +69,10 @@ def main():
                 if afc & 2 and buf[i + 4] > 0:
                     flags = buf[i + 5]
                     disc = bool(flags & 0x80)
+                    if disc:
+                        emit(ev="disc", t=now, pid=pid)
+                        # An adaptation-only marker carries the counter its PID continues from.
+                        last_cc[pid] = cc
                     if flags & 0x10 and buf[i + 4] >= 7:
                         p = buf[i + 6 : i + 12]
                         base = (p[0] << 25) | (p[1] << 17) | (p[2] << 9) | (p[3] << 1) | (p[4] >> 7)

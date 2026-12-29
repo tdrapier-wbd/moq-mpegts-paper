@@ -7,7 +7,7 @@
 #
 # Usage: PRIV=<host private address> BIN=<bin dir> t92-switchback.sh   (under setsid; foreground)
 # Env: OUT (~/t92r), GROUP (239.255.0.1:5000), PORT (4716), DWELLS ("0.5 0.5 1 1 2 2 5 5 10 10"),
-#      GAP_S (25), BASE_S (20).
+#      GAP_S (25), BASE_S (20), CAPTURE (set: the export also to OUT/capture.ts).
 set -euo pipefail
 
 : "${PRIV:?}" "${BIN:?}"
@@ -47,6 +47,7 @@ importer() {
 importer a
 sleep 3
 "${CLIENT[@]}" --broadcast t92r.pt export ts --passthrough "${MOQ_LAT[@]}" 2s "${MOQ_FOLLOW[@]}" 30s --stitch 2>export.log |
+	{ if [ -n "${CAPTURE:-}" ]; then tee capture.ts; else cat; fi; } |
 	python3 -u "$HERE/t91-meter.py" --name x --out x.jsonl &
 sleep "$BASE_S"
 
