@@ -115,6 +115,14 @@ def value_at(series, t):
 
 
 ISO = re.compile(r"^(\S+Z)\s+(\w+)\s+(.*)$")
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def log_lines(path):
+    """A log's lines with terminal colour codes removed: a build may colour its log even into a file."""
+    return ANSI.sub("", path.read_text(errors="replace")).splitlines()
+
+
 CLOCK = re.compile(r"TS (?:export|passthrough) release clock dropped=(\d+)(?: trimmed=(\d+))?(?: gaps=(\d+))?")
 
 
@@ -123,7 +131,7 @@ def export_log(path, t0):
     clock, notable = [], []
     if not path.exists():
         return clock, notable
-    for line in path.read_text(errors="replace").splitlines():
+    for line in log_lines(path):
         m = ISO.match(line)
         if not m:
             continue
@@ -139,7 +147,7 @@ def export_log(path, t0):
 def relay_sessions(path, t0):
     """([accept times], [(close time, cause)]) from the relay's log."""
     opened, closed = [], []
-    for line in path.read_text(errors="replace").splitlines():
+    for line in log_lines(path):
         m = ISO.match(line)
         if not m:
             continue

@@ -1,6 +1,6 @@
 # Test 82: slow and unresponsive subscribers on the current relay
 
-**State: run and graded: 24 matrix cells, 12 supplementary cells and 17 follow-up cells (Parts B–F), on current main and the previous QUIC stack, and 9 cells on a main carrying the fixes for defects 1, 2 and 4 (Part G).**
+**State: run and graded: 24 matrix cells, 12 supplementary cells and 17 follow-up cells (Parts B–F), on current main and the previous QUIC stack, 9 cells on a main carrying the fixes for defects 1, 2 and 4 (Part G), and 5 across two hosts (Part H).**
 
 ## Objective
 
@@ -251,7 +251,7 @@ The reader here drains as fast as it can, so it is live 0.6 s later. A receiver 
 
 **Architectural, and favourable.** One relay keeps its healthy subscribers' media whole whatever its slowed, stopped or frozen subscribers do, on both stacks and with 32 frozen at once.
 
-On current main, a frozen session costs the relay about 0.5 MB, which does not grow while the session stays stuck, and the relay frees it at the idle timeout. 1,000 frozen head-ends would extrapolate linearly to about 0.5 GB.
+On current main, a frozen session costs the relay about 0.5 MB, which does not grow while the session stays stuck, and the relay frees it at the idle timeout. 1,000 frozen head-ends would extrapolate linearly to about 0.5 GB. A storm of killed peers from another host leaves the victims whole, and the relay then keeps the storm's peak, about 3 MB per session it held, as a high-water mark that a second storm raises by 17–46 MB (Part H).
 
 T25 measured the relay's price as retention at the media rate until the idle timeout. That is a property of the previous QUIC stack, and it reproduces here on that stack: 32 frozen sessions took that relay to 1.2 GB within 25 s. At that rate one frozen head-end costs about 37 MB at a 30 s idle timeout.
 
@@ -270,7 +270,7 @@ A subscriber slower than the stream cannot be served at the live edge with all i
 
 - hundreds of stuck head-ends (N stops at 64, and real-network jitter is untested);
 - a frozen downstream relay;
-- whether the storm's victim group skips are the relay's or the laptop's, and whether the memory main keeps after a storm is a high-water mark or a leak (Part D).
+- whether storms beyond two keep adding to the relay's high-water mark (Part H).
 
 ## Follow-up: Parts B–F, criteria fixed before running
 
@@ -382,11 +382,20 @@ Part D left two questions its laptop could not answer: whether a victim's group 
 ```bash
 # on the tertiary, the quaternary reachable as `quat` with the same build
 for spec in 1:control 2:storm2 3:control 4:storm2 5:storm2x30; do
-	MOQ=~/bin-0696908f MOQ_CC=kbr STORM_HOST=quat STORM_URL=https://10.0.3.247:4821/anon \
+	MOQ=~/bin-0696908f MOQ_CC=kbr STORM_HOST=quat STORM_URL=https://<tertiary-private-ip>:4821/anon \
 		lab/scripts/t82-slow-consumer.sh "${spec#*:}" ~/t82h/"${spec/:/-}"
 done
 lab/scripts/t82-followup.py ~/t82h --csv t82-partH.csv
 ```
+
+**Results**, after one attempt was discarded unread: its storm agent left every generation's exports running, which filled the abuser host's memory, so no storm was the specified one. The agent was fixed to replace its subshell with each export, and the matrix rerun. The relay's logs carry terminal colour codes on this build, which the grader now strips.
+
+1. **Valid.** Each storm's agent started 12 generations of 40 and killed the twelfth; the relay was back to the 3 sessions that are not abusers 10.6–11.1 s after the last kill at a 10 s idle, and 30.7–31.1 s at 30 s.
+2. **The victims are the relay's to keep, and it keeps them.** Criterion 1, the export clock included, holds for both victims in all five cells; the largest lag is 0.28 s in a storm cell and 0.20 s in a control. Part D's skips after a tick were the laptop's.
+3. **A high-water mark, raised a little by a second storm.** After the first storm drains, the relay holds 418–424 MB above its 68 MB start at a 10 s idle and 840 MB at 30 s, the whole peak. The second storm adds 16.8 MB and 29.1 MB in the two `storm2` cells, and 45.5 MB in `storm2x30`: within 20 MB once, and in every cell under a tenth of the first residue, far short of accumulation.
+4. **P/H** is 3.48 and 3.54 MB at a 10 s idle (120 sessions held) and 3.00 MB at 30 s (280), against the laptop's 1.30–1.57 MB, a different measure of memory on a different platform.
+
+**HH** holds for the victims. For the memory it holds as a high-water mark at the first storm's peak; whether later storms keep adding 17–46 MB each is not established.
 
 ### Follow-up commands
 
