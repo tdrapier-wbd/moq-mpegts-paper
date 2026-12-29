@@ -187,3 +187,12 @@ _Predicted._ No failing fetch: a burst costs one timeout of about 200 ms and a m
 HEDGE_MS=500 CAPTURE=<origin-nic> ORIGIN_IP=<origin-private-ip> ORIGIN=<origin-host> FAR=<far-host> \
 	LOG=<runs-dir> bash lab/scripts/t74-drive.sh hedge 120
 ```
+
+**Results**, seven cells:
+
+1. **Path, scheduler and captures hold.** Every switch landed within 0.10 ms of its schedule, on the same seeds and timelines as above. Round trip 0.32–0.34 ms; the path carries jumbo frames (MTU 9,001). Every capture spans its window with no packet dropped by the kernel. Most bursts fell in idle time, since a segment's fetch takes 3–8 ms: 14–98 packets were dropped inbound and 2–10 outbound per cell.
+2. **No failing fetch: not captured.** The longest fetch in the matrix took 256 ms (round 2, with the hedge), and the only other over 30 ms took 252 ms. The slowest response in that cell's capture waited out one 203 ms silence before its resend, a single timeout at the floor.
+3. **The hedge never fired**, the join included, since no fetch reached 500 ms. It added no bytes. Every cell, with and without it, fetched all 109 segments and was whole: no content lost, no continuity error, no pacer stall, and a latency of at most 2.9–3.3 s.
+4. **The clean control:** whole, with no hedge. Met.
+
+_Prediction_: confirmed. On a path of a third of a millisecond, a burst costs one timeout at Linux's 200 ms floor and the window regrows within milliseconds. The lane's burst failure is a long path's, and the hedge costs nothing where it is not needed.
