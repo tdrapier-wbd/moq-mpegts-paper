@@ -1,6 +1,6 @@
 # Test 94: SRT passthrough import and export, beside the chains they would replace
 
-**State: Parts A and B run once (December 2026, `ee65af9da2`): fidelity, import behaviour and encryption pass; export timing misses today's chain by a few milliseconds, and a caller-mode export exits when its receiver leaves.**
+**State: Parts A and B run (December 2026, `ee65af9da2`), the steady state twice: fidelity, import behaviour and encryption pass; the caller-mode export's timing is within today's chain's tolerance, the listener-mode export releases slightly larger 10 ms bursts in both runs, and a caller-mode export exits when its receiver leaves.**
 
 ## Objective
 
@@ -72,7 +72,7 @@ Gate: Parts A and B pass, criterion 10 says which key length the edge will see, 
 
 ## Results
 
-Run 1: the steady state ran its 20 minutes, then every event. Criteria 1–7, 10 and 11 pass; 8 and 9 fail.
+Run 1: the steady state ran its 20 minutes, then every event. Criteria 1–7, 10 and 11 pass; 8 and 9 fail. Run 2, the steady state alone, passes criteria 1, 6, 7 and 11 again (19,929,871 packets per import capture, the same reading); criterion 8 is graded across both runs below.
 
 | # | Criterion | Run 1 |
 | --- | --- | --- |
@@ -83,22 +83,27 @@ Run 1: the steady state ran its 20 minutes, then every event. Criteria 1–7, 10
 | 5 | Import encryption (A5) | **Pass.** Callers with the passphrase published at AES-256 and at AES-128 alike; the wrong passphrase and none published nothing; listeners up. A listener has no minimum key length |
 | 6 | Timing controls | **Pass.** `N0`: PCR against arrival 102.5 ms peak to peak, largest gap 100.7 ms. `S0`: largest gap 18.8 ms, no continuity error |
 | 7 | Export fidelity | **Pass.** `X1`, `X2` (and `S0`, `X0`): the source's bytes, no gap, no foreign packet, no continuity error |
-| 8 | Export timing | **Fail**, by a few milliseconds: below |
+| 8 | Export timing | **Fail** on one figure, `X2`'s 10 ms burst, over the tolerance in both runs; `X1` passes: below |
 | 9 | Receiver restart (B2) | **Fail** on `X1`; `X2` passes: below |
 | 10 | Export encryption (B3) | **Pass**, with a silent downgrade: below |
 | 11 | Safety | **Pass.** Only the callers ran on the primary, its units' restart counts are unchanged, the rule is gone, the tertiary is stopped |
 
-**Export timing (criterion 8).** `lane-arrival.py` over the 1,200 s steady state, all five arms at once:
+**Export timing (criterion 8).** `lane-arrival.py` over each 1,200 s steady state, all five arms at once:
 
-| Arm | PCR p-p (ms) | PCR p99 (ms) | Largest gap (ms) | 10 ms burst (× mean) | 100 ms rate (Mb/s) |
-| --- | --- | --- | --- | --- | --- |
-| `S0` one SRT hop | 13.64 | 0.85 | 18.8 | 2.48 | 22.4–27.7 |
-| `X0` today's chain | 4.28 | 1.35 | 7.3 | 1.39 | 24.4–25.6 |
-| `X1` export, caller | 3.26 | 1.29 | **9.4** | 1.52 | 24.5–25.5 |
-| `X2` export, listener | **7.04** | 1.30 | 7.6 | **1.56** | 23.9–26.3 |
-| `N0` 100 ms clump | 102.50 | 48.87 | 100.7 | 10.49 | 0.1–50.6 |
+| Arm | Run | PCR p-p (ms) | PCR p99 (ms) | Largest gap (ms) | 10 ms burst (× mean) | 100 ms rate (Mb/s) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `S0` one SRT hop | 1 | 13.64 | 0.85 | 18.8 | 2.48 | 22.4–27.7 |
+|  | 2 | 16.25 | 0.83 | 23.5 | 2.78 | 20.4–29.4 |
+| `X0` today's chain | 1 | 4.28 | 1.35 | 7.3 | 1.39 | 24.4–25.6 |
+|  | 2 | 3.53 | 1.34 | 4.8 | 1.26 | 24.3–25.6 |
+| `X1` export, caller | 1 | 3.26 | 1.29 | **9.4** | 1.52 | 24.5–25.5 |
+|  | 2 | 3.24 | 1.29 | 4.8 | 1.28 | 24.4–25.6 |
+| `X2` export, listener | 1 | **7.04** | 1.30 | 7.6 | **1.56** | 23.9–26.3 |
+|  | 2 | 2.99 | 1.28 | **5.6** | **1.46** | 24.4–25.6 |
+| `N0` 100 ms clump | 1 | 102.50 | 48.87 | 100.7 | 10.49 | 0.1–50.6 |
+|  | 2 | 106.97 | 48.84 | 100.8 | 10.36 | 0.2–50.1 |
 
-`X0`'s figures set the limits: 4.78 ms, 1.85 ms, 7.8 ms, 1.53× and a rate within 10 %. Three figures exceed them (bold): `X1`'s largest gap and `X2`'s peak to peak and burst. `X2`'s 100 ms rate spread is twice `X0`'s but inside the tolerance. No arm comes near the 40 ms gap limit, and on every figure but the 99th percentile both subjects are smoother than `S0`, the source after one plain SRT hop. So `export srt --passthrough` releases within a few milliseconds of today's chain but not, on this run, as tightly on every figure; one run cannot say whether the excess is the exporter or run-to-run variation, and the IRD's verdict is Part C's.
+Each run's `X0` sets its limits: 4.78 ms, 1.85 ms, 7.8 ms, 1.53× in run 1; 4.03 ms, 1.84 ms, 5.3 ms, 1.39× in run 2; a rate within 10 % in both. The controls pass in run 2 as in run 1. Figures over the limit are bold. Only `X2`'s 10 ms burst exceeds it in both runs, so by the rule fixed for run 2 it is the exporter's: in listener mode, the busiest 10 ms window over 20 minutes holds about 15 % more than today's chain's (45.5 KB against 39.5 KB in run 2). `X1`'s gap and `X2`'s peak to peak and gap each exceed in one run only, which reads as run-to-run variation. In run 2, `X1` falls within `X0`'s tolerance on every figure. No arm comes near the 40 ms gap limit, and both subjects are smoother than `S0` on every figure but the 99th percentile. So a caller-mode export releases as tightly as today's chain. A listener-mode export bunches slightly more, but much less than one plain SRT hop does. Whether an IRD notices is Part C's question.
 
 **Receiver restart (criterion 9).** `X2` served the returning caller within 5 s (25.0 Mb/s, largest gap 2.4 ms). `X1` neither redialled nor exited with an error: when its listener stopped, the exporter took SRT's shutdown, logged the connection and its MoQ session closed at `INFO`, and exited (the rig did not record the exit status). A caller-mode hand-off therefore needs a supervisor that restarts it on any exit, not on failure only.
 
