@@ -167,3 +167,23 @@ python3 lab/scripts/t74-tcp-recovery.py <cell>/origin.pcap --slow-ms 600
 The bytes added are the unused responses, the join's included; every one completed. The slowest original a re-request overtook took 5.47 s. 4. **The clean control:** whole. The hedge fired once, on the joining fetch (968 ms), whose re-request, the second connection's first, took 967 ms. Met.
 
 _Prediction_: confirmed after the join, with no wait over 0.75 s and the lane whole in all three cells. The joining fetch, on new connections, took 0.97–1.31 s with or without the hedge.
+
+### On a second path, within one region, fixed before running
+
+**Why this path.** The failure above is a long path's: a retransmission timeout of 335–447 ms, then a window regrowing one 116 ms round trip at a time. The second path is the opposite regime, a receiver beside its origin: two hosts in one region, a round trip under 1 ms, where Linux's 200 ms floor sets the timeout and a window regrows within milliseconds. It is the only distinct path the campaign can run on its own hosts; HTTP/2 or 3, and a path of tens of milliseconds, stay open.
+
+**Procedure.** The same driver, matrix and seeds (`t74-drive.sh hedge 120`): the origin on one on-demand host, the receiver on another in the same region, with no standing units on either.
+
+**Pass criteria, fixed before running:**
+
+1. **Path, scheduler and captures** as above, with the round trip under 2 ms.
+2. **A failing fetch without the hedge:** a fetch of 2 s or more across the three rounds. None is reported as _not captured_: the lane's burst failure does not occur on this path, and criterion 3 then says nothing about the hedge.
+3. **The hedge**, as criterion 3 above, reported in the same table.
+4. **The clean control**, as criterion 4 above.
+
+_Predicted._ No failing fetch: a burst costs one timeout of about 200 ms and a millisecond of recovery, inside a cushion of 2 s, so all six cells under bursts are whole. The hedge fires only on a fetch that waits out two timeouts, 600 ms.
+
+```bash
+HEDGE_MS=500 CAPTURE=<origin-nic> ORIGIN_IP=<origin-private-ip> ORIGIN=<origin-host> FAR=<far-host> \
+	LOG=<runs-dir> bash lab/scripts/t74-drive.sh hedge 120
+```
