@@ -227,6 +227,17 @@ _Measured, P1, wire domain: IP bytes on the primary's interface over each flow's
 
 **Putting segmented HTTP on HTTP/3 costs ~2.6 points of bandwidth against HTTP/2 on TCP** (1.056× against 1.029×), because QUIC's minimum 1200 B datagram charges 5.5 % framing where a 1500 B TCP path charges 2.7 %. The move to HTTP/3 buys loss resilience and no head-of-line blocking, and it is not free on the wire. Raising the datagram to 1452 B recovers a point of it.
 
+#### On a third source ([Evidence](evidence.md) §5 question 8), fixed before running
+
+Does the media-aware lane's ~1.03× of the non-null rate hold on content unlike the clip and the live feed? The sports cut is 24.955 Mb/s constant-rate with 21.1 % stuffing (19.69 Mb/s non-null), 18.4 Mb/s of 1080i H.264, three MP2 and one AC-3 audio PIDs, teletext and two SCTE-35 PIDs; the clip is 9.95 Mb/s with 4.57 % stuffing and one audio PID of each kind.
+
+- **Rig:** one host (the tertiary), loopback; `moq-relay` and `moq` at `main` `0696908f5`, the relay with GSO off; each source paced by `tsp -P regulate` into `import ts`, one `export ts` subscriber at a 2 s delay writing to nothing. T9's instrument through [`p1v-wire.sh`](scripts/p1v-wire.sh) `cap` and `sum` on `lo`: IP bytes from the relay's port over its steady seconds, and back to it. Four cells of 100 s: each source on the media-aware lane and on the passthrough lane ([`t14-stuffing.sh`](scripts/t14-stuffing.sh)).
+- **Criteria:**
+  1. _Validity:_ the clip on the media-aware lane comes within 0.010 of T9's 1.029× of its non-null rate, and no forward datagram exceeds 1,252 B. Otherwise the sports cut is read only against the clip in the same rig.
+  2. _The question:_ the sports cut on the media-aware lane costs 1.015–1.045× of its non-null rate (about 0.80–0.82× of its total). Outside that band, the measured ratio is reported with what sets it.
+  3. _Reported:_ each source's passthrough ratio against its total rate, against the live feed's 1.054×.
+- **Limits:** one host, loopback; one run per cell; one new source; QUIC's default 1200 B datagram.
+
 #### Why framing is derived rather than measured, and what was actually blocking it
 
 Two constraints block measuring per-packet framing on loopback, and neither is fixed by installing an HTTP/3 origin (nginx 1.31.3 with `--with-http_v3_module` and Caddy 2.11.4 are both available):
