@@ -6,14 +6,14 @@
 #
 #   LOAD=<ssh alias> SELF=<this host's private address> p2z-drive.sh <out-root> [arm...]
 #
-# Arms: srt120 srt120e srt1000 srt2 moq http https (default: all). Env: CLIP (~/contrib-10m.ts),
+# Arms: srt120 srt120e srt1000 srt2 moq moqpt http https (default: all; moqpt is moq on the passthrough lane). Env: CLIP (~/contrib-10m.ts),
 # BIN (~/bin-0696908f; the relay here, the exports there), STEPS ("50 100 150 200 250 300"),
 # SETTLE_S (30), MEASURE_S (45), CPUS (0,4). The encrypted arm reads ~/.p2z-pass on both hosts.
 set -uo pipefail
 ROOT=${1:?out root}
 shift
 ARMS=("$@")
-[ ${#ARMS[@]} -gt 0 ] || ARMS=(srt120 srt120e srt1000 srt2 moq http https)
+[ ${#ARMS[@]} -gt 0 ] || ARMS=(srt120 srt120e srt1000 srt2 moq moqpt http https)
 LOAD=${LOAD:?LOAD}
 SELF=${SELF:?SELF}
 CLIP=${CLIP:-$HOME/contrib-10m.ts}
@@ -75,7 +75,7 @@ for arm in "${ARMS[@]}"; do
 	}
 	mkdir -p "$D"
 	echo "$(date -u +%T) $arm"
-	lat=120 kind=srt target="$SELF:9801" target2="" passfile=0
+	lat=120 kind=srt target="$SELF:9801" target2="" passfile=0 pt=""
 	case "$arm" in
 	srt120 | srt120e | srt1000)
 		[ "$arm" = srt1000 ] && lat=1000
@@ -89,7 +89,8 @@ for arm in "${ARMS[@]}"; do
 		src bash -c "$(paced) -O ip 127.0.0.1:5102"
 		server=(bash -c "$HOME/srt-fanout -p 9801 -u 127.0.0.1:5101 & $HOME/srt-fanout -p 9802 -u 127.0.0.1:5102 & wait")
 		;;
-	moq)
+	moq | moqpt)
+		[ "$arm" = moqpt ] && pt=--passthrough
 		kind=moq target="https://$SELF:4831/anon"
 		moq_relay_public "0.0.0.0:4831" localhost --log-level warn
 		argv=()
@@ -113,12 +114,12 @@ for arm in "${ARMS[@]}"; do
 	SP=$!
 	unset SRT_PASSPHRASE
 	sleep 3
-	[ "$kind" = moq ] && src bash -c "$(paced) -O file - | $BIN/moq --connect-tls-insecure --connect https://127.0.0.1:4831/anon --broadcast p2z import ts"
+	[ "$kind" = moq ] && src bash -c "$(paced) -O file - | $BIN/moq --connect-tls-insecure --connect https://127.0.0.1:4831/anon --broadcast p2z import ts $pt"
 	[ "$kind" = http ] && sleep 10
 	sleep 5
 	ssh -o BatchMode=yes "$LOAD" "mkdir -p ~/p2z-run/$arm; vmstat -n 5 > ~/p2z-run/$arm-vmstat.txt 2>&1 & VP=\$!; \
 		TARGET=$target TARGET2=$target2 LAT=$lat SETTLE_S=$SETTLE_S MEASURE_S=$MEASURE_S \
-		$([ "$passfile" = 1 ] && echo 'P2Z_ENC=1') DELAY=2s bash ~/r1229/scripts/p2z-load.sh $kind ~/p2z-run/$arm ${STEPS[*]}; kill \$VP" \
+		$([ "$passfile" = 1 ] && echo 'P2Z_ENC=1') PT=$pt DELAY=2s bash ~/r1229/scripts/p2z-load.sh $kind ~/p2z-run/$arm ${STEPS[*]}; kill \$VP" \
 		>"$D/load.out" 2>&1 </dev/null
 	kill -TERM "$SP" 2>/dev/null
 	wait "$SP" 2>/dev/null

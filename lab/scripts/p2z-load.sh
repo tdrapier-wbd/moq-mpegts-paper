@@ -8,7 +8,7 @@
 #       P2Z_ENC=1 the passphrase from ~/.p2z-pass, never printed.
 # srt2: the same split between TARGET and TARGET2, half each.
 # moq:  one `moq ... export ts` per receiver to TARGET (the relay's URL), writing to nothing; MOQ
-#       (~/bin-0696908f) is the build, DELAY (2s) the export's.
+#       (~/bin-0696908f) is the build, DELAY (2s) the export's, PT (--passthrough or empty) its lane.
 # http: t78-edge-load.py players on TARGET (the playlist URL), each polling it every second and
 #       fetching every new segment once, over keep-alive HTTP/1.1 or TLS.
 #
@@ -36,11 +36,12 @@ cd "$OUT" || exit 1
 SRT_PASSPHRASE=
 [ -z "${P2Z_ENC:-}" ] || SRT_PASSPHRASE=$(cat ~/.p2z-pass)
 export SRT_PASSPHRASE
+# Each load runs in its own process group, stopped whole: the edge load's workers outlive its parent.
 PIDS=()
 stop_all() {
-	[ ${#PIDS[@]} -eq 0 ] || kill -INT "${PIDS[@]}" 2>/dev/null
+	[ ${#PIDS[@]} -eq 0 ] || kill -INT -- "${PIDS[@]/#/-}" 2>/dev/null
 	sleep 3
-	[ ${#PIDS[@]} -eq 0 ] || kill -KILL "${PIDS[@]}" 2>/dev/null
+	[ ${#PIDS[@]} -eq 0 ] || kill -KILL -- "${PIDS[@]/#/-}" 2>/dev/null
 	wait 2>/dev/null
 }
 trap stop_all EXIT
@@ -51,25 +52,25 @@ add() {
 	[ "$n" -gt 0 ] || return 0
 	case "$ARM" in
 	srt)
-		"$SINK" -c "$TARGET" -n "$n" -l "$LAT" -r 150 -s 5 >"sink-$k.json" 2>"sink-$k.log" &
+		setsid "$SINK" -c "$TARGET" -n "$n" -l "$LAT" -r 150 -s 5 >"sink-$k.json" 2>"sink-$k.log" &
 		PIDS+=($!)
 		;;
 	srt2)
-		"$SINK" -c "$TARGET" -n $((n / 2)) -l "$LAT" -r 300 -s 5 >"sink-$k-a.json" 2>"sink-$k-a.log" &
+		setsid "$SINK" -c "$TARGET" -n $((n / 2)) -l "$LAT" -r 300 -s 5 >"sink-$k-a.json" 2>"sink-$k-a.log" &
 		PIDS+=($!)
-		"$SINK" -c "${TARGET2:?TARGET2}" -n $((n - n / 2)) -l "$LAT" -r 300 -s 5 >"sink-$k-b.json" 2>"sink-$k-b.log" &
+		setsid "$SINK" -c "${TARGET2:?TARGET2}" -n $((n - n / 2)) -l "$LAT" -r 300 -s 5 >"sink-$k-b.json" 2>"sink-$k-b.log" &
 		PIDS+=($!)
 		;;
 	moq)
 		for ((i = 0; i < n; i++)); do
-			"$MOQ/moq" --connect-tls-insecure --connect "$TARGET" --broadcast p2z export ts --delay "$DELAY" \
+			setsid "$MOQ/moq" --connect-tls-insecure --connect "$TARGET" --broadcast p2z export ts ${PT:+"$PT"} --delay "$DELAY" \
 				>/dev/null 2>"moq-$k-$i.log" &
 			PIDS+=($!)
 			sleep 0.15
 		done
 		;;
 	http)
-		python3 "$EDGE" "$TARGET" --edges "$n" --seconds 7200 --procs 4 --poll 1.0 --json "edge-$k.json" \
+		setsid python3 "$EDGE" "$TARGET" --edges "$n" --seconds 7200 --procs 4 --poll 1.0 --json "edge-$k.json" \
 			>"edge-$k.log" 2>&1 &
 		PIDS+=($!)
 		;;
