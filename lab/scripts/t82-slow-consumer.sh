@@ -7,14 +7,17 @@
 #   export: no reads, no ACKs), stopped (the export runs, its reader reads nothing) or slowed (the
 #   reader drains at a fraction of the clip rate).
 # arms: control healthy32 r1 r2 r3 slow slow150 stop freeze5 freeze30 r2x64f, and r2x32l r2x64
-#   storm storm30, whose abusers are light (export to /dev/null, no reader); prefix pt- runs the
+#   storm storm30, whose abusers are light (export to /dev/null, no reader), and storm2 storm2x30,
+#   a second storm after the first has drained; prefix pt- runs the
 #   passthrough lane; suffixes: -l7 puts the relay and every client on moq-lite-07-wip only, -f
 #   exports with a 10 s follow,
 #   -fs the same follow with --stitch, -np with --mux-rate 0 (unpadded), -rs gives the relay a
 #   stateless-reset secret, -tsp and -pacer put a1 behind a valve and that receiver, beside a
 #   chain control k1 (PACER overrides the groomer binary).
 # env: MOQ (bin dir with moq and moq-relay, default ~/bin-bad28cef-thin), CLIP (~/contrib-10m.ts),
-#      PORT (4821), MPORT (internal listener, 4822), KEEP=1 keeps the captures.
+#      PORT (4821), MPORT (internal listener, 4822), KEEP=1 keeps the captures; STORM_HOST (an ssh
+#      host that runs each storm's generations instead of this one), STORM_URL (the relay's URL from
+#      there), STORM_BIN (its bin dir, default MOQ).
 # Writes meta.txt, pids.tsv, ps.tsv (RSS and state every 0.5 s), metrics.tsv (relay counters every
 # 1 s), events.tsv, exits.tsv, cc.tsv and per subscriber <name>.csv and logs/<name>.log.
 set -u
@@ -45,7 +48,7 @@ while :; do
 	*) break ;;
 	esac
 done
-n=0 idle=10s win='' ev=none dur=0 frac='' light=0
+n=0 idle=10s win='' ev=none dur=0 frac='' light=0 STORMS=$T_EV
 case $base in
 control) ;;
 healthy32) n=32 ;;
@@ -62,6 +65,8 @@ r2x64) n=64 ev=freeze dur=40 idle=30s light=1 T_END=300 ;;
 r2x64f) n=64 ev=freeze dur=40 idle=30s T_END=300 ;;
 storm) n=40 ev=storm dur=60 light=1 ;;
 storm30) n=40 ev=storm dur=60 idle=30s light=1 ;;
+storm2) n=40 ev=storm dur=60 light=1 STORMS="45 185" T_END=310 ;;
+storm2x30) n=40 ev=storm dur=60 idle=30s light=1 STORMS="45 205" T_END=350 ;;
 *)
 	echo "unknown arm $ARM" >&2
 	exit 2
@@ -74,6 +79,20 @@ pacer) RXCMD=("${PACER:-$HOME/bin-pacer-97f3a38/mpegts-pacer}" stdout 9950000 --
 	--max-latency-ms 8000 --stall-ms 1000 --on-stall mute) ;;
 esac
 [ -n "$rx" ] && [ "$T_END" -lt 230 ] && T_END=230
+
+STORM_HOST=${STORM_HOST:-} STORM_URL=${STORM_URL:-} STORM_BIN=${STORM_BIN:-$MOQ}
+[ -z "$STORM_HOST" ] || [ -n "$STORM_URL" ] || {
+	echo "STORM_HOST needs STORM_URL" >&2
+	exit 2
+}
+fsize() { stat -c %s "$1" 2>/dev/null || stat -f %z "$1"; }
+host_desc() {
+	if command -v sysctl >/dev/null && sysctl -n hw.model >/dev/null 2>&1; then
+		echo "host=$(sysctl -n hw.model) cpus=$(sysctl -n hw.ncpu) mem=$(($(sysctl -n hw.memsize) / 1073741824))GiB"
+	else
+		echo "host=$(hostname) cpus=$(nproc) mem=$(awk '/MemTotal/ { print int($2 / 1048576) }' /proc/meminfo)GiB"
+	fi
+}
 
 mkdir -p "$OUT/logs" && cd "$OUT" || exit 1
 rm -f ./*.fifo
@@ -111,10 +130,10 @@ fi
 {
 	echo "arm=$ARM lane=$lane abusers=$n event=$ev dur=${dur}s frac=${frac:-} idle=$idle send_window=${win:-default} version=${ver:-default} follow=${follow:-0s}${stitch:+ stitch} mux_rate=${pad:-catalog} reset_secret=${rsec:+set} rx=${rx:-none} light=$light"
 	echo "build=$(cat "$MOQ.sha" 2>/dev/null || echo unknown) moq=$("$M" --version 2>&1 | head -1)"
-	echo "clip=$(basename "$CLIP") bytes=$(stat -f %z "$CLIP") t_ev=$T_EV t_end=$T_END"
+	echo "clip=$(basename "$CLIP") bytes=$(fsize "$CLIP") t_ev=$T_EV t_end=$T_END storms=${STORMS// /,} storm_host=${STORM_HOST:-local}"
 	echo "relay_args=${RELAY_ARGV[*]}"
 	echo "client_args=${QUIC[*]} ${ver:+--connect-version $ver} | ${EXPORT[*]}"
-	echo "host=$(sysctl -n hw.model) cpus=$(sysctl -n hw.ncpu) mem=$(($(sysctl -n hw.memsize) / 1073741824))GiB"
+	host_desc
 } >meta.txt
 
 RUST_LOG=info "$R" "${RELAY_ARGV[@]}" >logs/relay.log 2>&1 &
@@ -191,7 +210,39 @@ done
 } >pids.tsv
 PIDLIST=$(cut -f2 pids.tsv | paste -sd, -)
 
-froze=0 thawed=0 next_ps=0 next_m=0 gen=0
+# remote_storm <k>: storm k's generations, run on STORM_HOST on the same 5 s schedule as below.
+remote_storm() {
+	local cmd
+	cmd=$(printf '%q ' "$STORM_BIN/moq" "${MOQ_DIAL[@]}" "$STORM_URL" "${QUIC[@]}" ${ver:+--connect-version "$ver"} \
+		--broadcast t82 "${EXPORT[@]}")
+	ssh -o BatchMode=yes "$STORM_HOST" "N=$n TICKS=$((dur / 5)) CMD=$(printf '%q' "$cmd") bash -s" \
+		>"logs/storm-agent-$1.log" 2>&1 <<'AGENT' &
+set -u
+pids=()
+t0=$(date +%s%N)
+for ((g = 0; g <= TICKS; g++)); do
+	d=$(((t0 + g * 5000000000 - $(date +%s%N)) / 1000000))
+	[ "$d" -gt 0 ] && sleep "$(printf '%d.%03d' $((d / 1000)) $((d % 1000)))"
+	if [ ${#pids[@]} -gt 0 ]; then
+		kill -KILL "${pids[@]}" 2>/dev/null
+		wait "${pids[@]}" 2>/dev/null
+	fi
+	pids=()
+	if [ "$g" -lt "$TICKS" ]; then
+		for ((i = 0; i < N; i++)); do
+			eval "$CMD" >/dev/null 2>&1 &
+			pids+=($!)
+		done
+	fi
+	echo "$(date -u +%FT%T.%3NZ) tick $g started ${#pids[@]}"
+done
+AGENT
+}
+
+froze=0 thawed=0 next_ps=0 next_m=0
+read -ra STORM_AT <<<"$STORMS"
+declare -A GEN
+for k in "${!STORM_AT[@]}"; do GEN[$k]=0; done
 STORM=()
 while :; do
 	ms=$(now_ms)
@@ -216,21 +267,28 @@ while :; do
 		thawed=1
 	fi
 	# A storm: every 5 s, SIGKILL the generation (no close reaches the relay) and start the next.
-	if [ "$ev" = storm ] && [ $((gen * 5)) -le "$dur" ] && [ "$ms" -ge $(((T_EV + gen * 5) * 1000)) ]; then
-		if [ ${#STORM[@]} -gt 0 ]; then
-			kill -KILL "${STORM[@]}" 2>/dev/null
-			wait "${STORM[@]}" 2>/dev/null
-		fi
-		STORM=()
-		if [ $((gen * 5)) -lt "$dur" ]; then
-			for ((i = 1; i <= n; i++)); do
-				"$M" "${CLIENT[@]}" --broadcast t82 "${EXPORT[@]}" >/dev/null 2>/dev/null &
-				STORM+=($!)
-			done
+	for k in "${!STORM_AT[@]}"; do
+		[ "$ev" = storm ] || break
+		gen=${GEN[$k]}
+		[ $((gen * 5)) -le "$dur" ] && [ "$ms" -ge $(((STORM_AT[k] + gen * 5) * 1000)) ] || continue
+		if [ -n "$STORM_HOST" ]; then
+			[ "$gen" -eq 0 ] && remote_storm "$k"
+		else
+			if [ ${#STORM[@]} -gt 0 ]; then
+				kill -KILL "${STORM[@]}" 2>/dev/null
+				wait "${STORM[@]}" 2>/dev/null
+			fi
+			STORM=()
+			if [ $((gen * 5)) -lt "$dur" ]; then
+				for ((i = 1; i <= n; i++)); do
+					"$M" "${CLIENT[@]}" --broadcast t82 "${EXPORT[@]}" >/dev/null 2>/dev/null &
+					STORM+=($!)
+				done
+			fi
 		fi
 		printf '%s\tSTORM\t%s\n' "$(now_ms)" "$gen" >>events.tsv
-		gen=$((gen + 1))
-	fi
+		GEN[$k]=$((gen + 1))
+	done
 	sleep 0.1
 done
 
@@ -255,7 +313,7 @@ stop_pids "$FPP"
 rm -f reset.secret
 for c in v1.ts v2.ts a1.ts a1r.ts k1r.ts; do
 	[ -f "$c" ] || continue
-	printf '%s\t%s\t%s\n' "$c" "$(stat -f %z "$c")" \
+	printf '%s\t%s\t%s\n' "$c" "$(fsize "$c")" \
 		"$(tsp -I file "$c" -P continuity -O drop 2>&1 | grep -cE 'missing .* packets|discontinuity')" >>cc.tsv
 	[ "${KEEP:-0}" = 1 ] || rm -f "$c"
 done

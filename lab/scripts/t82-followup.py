@@ -148,6 +148,44 @@ def part_d(cell, m):
     }
 
 
+def part_d2(cell, m):
+    """Two storms: each one's peak and held sessions, and the footprint left after each drains."""
+    t0, idle, dur = m["t0"], m["idle_s"], m["dur"]
+    at = [float(x) for x in m["storms"].split(",")]
+    with open(cell / "fp.tsv") as f:
+        rows = csv.DictReader(f, delimiter="\t")
+        fp = [(float(x["t"]), float(x["footprint_mb"])) for x in rows if float(x["footprint_mb"]) > 0]
+    opened, closed = g.relay_sessions(cell / "logs" / "relay.log", t0)
+    closes = [t for t, _ in closed]
+
+    def held(t):
+        return sum(x <= t for x in opened) - sum(x <= t for x in closes)
+
+    f0 = statistics.median(v for t, v in fp if at[0] - 6 <= t < at[0])
+    out = {"F0_mb": round(f0, 1), "storm_ticks": sum(1 for _, what, _ in events(cell) if what == "STORM")}
+    after = []
+    for k, s in enumerate(at, 1):
+        win = [(t, v) for t, v in fp if s + 5 <= t <= s + dur + 5]
+        base = statistics.median(v for t, v in fp if s - 6 <= t < s)
+        h = max(held(t) for t, _ in win) - 3
+        p = max(v for _, v in win) - base
+        drained = next((t for t, _ in fp if t > s + dur and held(t) <= 3), None)
+        end = at[k] - 1 if k < len(at) else float(m["t_end"]) - 2
+        level = [v for t, v in fp if drained is not None and drained + 5 <= t <= end]
+        after.append(statistics.median(level) if level else None)
+        out[f"s{k}_H_sessions"] = h
+        out[f"s{k}_P_mb"] = round(p, 1)
+        out[f"s{k}_P_per_H_mb"] = round(p / h, 2) if h else None
+        out[f"s{k}_held_back_to_3_s_after_last_kill"] = None if drained is None else round(drained - (s + dur), 1)
+        out[f"s{k}_after_minus_F0_mb"] = None if after[-1] is None else round(after[-1] - f0, 1)
+    if len(after) == 2 and None not in after:
+        d = after[1] - after[0]
+        out["second_minus_first_after_mb"] = round(d, 1)
+        out["high_water_mark"] = d <= 20
+        out["accumulates"] = d >= 0.5 * (after[0] - f0)
+    return out
+
+
 def main():
     root = Path(sys.argv[1])
     croot = Path(sys.argv[sys.argv.index("--controls") + 1]) if "--controls" in sys.argv else None
@@ -170,6 +208,8 @@ def main():
         print(f"   C1 {r['c1']}  victim lag max {r['victim_lag_max_s']} s")
         if m.get("rx", "none") != "none":
             part = part_b(cell, m)
+        elif m["event"] == "storm" and "," in m.get("storms", ""):
+            part = part_d2(cell, m)
         elif m["event"] == "storm":
             part = part_d(cell, m)
         elif m["arm"].startswith("r2"):

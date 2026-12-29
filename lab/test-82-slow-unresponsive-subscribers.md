@@ -368,6 +368,26 @@ lab/scripts/t82-grade.py /tmp/t82g --controls /tmp/t82
 lab/scripts/t82-followup.py /tmp/t82g --controls /tmp/t82 --csv lab/results/t82-partG.csv
 ```
 
+### Part H: Part D's storm from a second host, twice per cell
+
+Part D left two questions its laptop could not answer: whether a victim's group skip after a storm tick is the relay's or the host's, and whether the half of the peak the relay keeps after a storm is a high-water mark or a leak. Here the relay and both victims run on one EC2 host (8 vCPU, 64 GB) and every abuser on a second in the same zone; the cell storms twice, the second once the first has drained. Arms `storm2` (idle 10 s, storms at 45 and 185 s) twice and `storm2x30` (idle 30 s, at 45 and 205 s) once, with two `control` cells for criterion 1's reference; `main` `0696908f5` on both hosts, the relay at its default `kbr`, the clients pinned to it. The footprint on Linux is resident anonymous memory plus swap, so P/H is read against Part D's laptop figure, not as equal to it.
+
+**HH:** with the abusers off its host, the relay keeps its victims whole, and a second storm leaves it where the first did.
+
+1. Valid: criterion zero in every cell; each storm's agent logs 12 generations of 40 started and a thirteenth kill; the relay holds only the 3 that are not abusers within idle + 15 s of each storm's last kill.
+2. Attribution: criterion 1 holds for both victims in every storm cell, the export-clock check included. A victim skip within 3 s of a tick fails it, and is then the relay's.
+3. Memory: in each cell, the footprint after the second storm drains is within 20 MB of the footprint after the first (a high-water mark). A rise of at least half the first storm's residue is accumulation. Between the two, the measured rise is reported.
+4. Reported: each storm's P/H against Part D's 1.30–1.57 MB.
+
+```bash
+# on the tertiary, the quaternary reachable as `quat` with the same build
+for spec in 1:control 2:storm2 3:control 4:storm2 5:storm2x30; do
+	MOQ=~/bin-0696908f MOQ_CC=kbr STORM_HOST=quat STORM_URL=https://10.0.3.247:4821/anon \
+		lab/scripts/t82-slow-consumer.sh "${spec#*:}" ~/t82h/"${spec/:/-}"
+done
+lab/scripts/t82-followup.py ~/t82h --csv t82-partH.csv
+```
+
 ### Follow-up commands
 
 The counted cells, on main except the previous stack's storm, graded against the matrix's control cells:
