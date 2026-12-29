@@ -19,9 +19,9 @@ Status: working draft. Layer: hands-on. Scope: two recipes on one machine, with 
 
 | Tool | Version | Recipe 1 | Recipe 2 |
 | --- | --- | --- | --- |
-| `moq` (crate `moq-cli`) | 0.22.2 | the publisher and subscriber | — |
+| `moq` (crate `moq-cli`) | 0.22.11 | the publisher and subscriber | — |
 | `moq-relay` | 0.22.1 | the relay | — |
-| TSDuck (`tsp`) | 3.45 | reading and sending UDP, the check | reading UDP, HLS packaging and receiving, the check |
+| TSDuck (`tsp`) | 3.46 | reading and sending UDP, the check | reading UDP, HLS packaging and receiving, the check |
 | Python 3 | any recent | — | the HTTP origin |
 | `mpegts-pacer` | 0.1.1 | — | pacing the receiver's output |
 
@@ -29,7 +29,7 @@ With a Rust toolchain installed, each recipe's Rust tools build in a few minutes
 
 ```bash
 # Recipe 1
-cargo install --locked moq-cli@0.22.2 moq-relay@0.22.1
+cargo install --locked moq-cli@0.22.11 moq-relay@0.22.1
 # Recipe 2
 cargo install --locked --git https://github.com/tdrapier-wbd/mpegts-pacer --tag v0.1.1 mpegts-pacer
 ```
