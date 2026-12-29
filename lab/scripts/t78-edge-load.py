@@ -6,7 +6,7 @@ once, as an edge filling its cache would.
     t78-edge-load.py URL --edges N [--seconds 120] [--procs 8] [--poll 1.0] [--header NAME:FILE]
                      [--json OUT]
 
-URL is the origin's playlist (http://host:port/g/index.m3u8). The edges are spread over --procs
+URL is the origin's playlist (http://host:port/g/index.m3u8, or https:// with the certificate unchecked). The edges are spread over --procs
 processes, each running its edges as threads over keep-alive HTTP/1.1 connections; each edge
 starts at a random phase within one poll and fetches only segments listed after its first poll.
 A segment's body is read and discarded.
@@ -21,6 +21,7 @@ import json
 import multiprocessing
 import random
 import re
+import ssl
 import statistics
 import threading
 import time
@@ -37,7 +38,12 @@ def edge(url, headers, poll, until, out):
 		t_poll = time.monotonic()
 		try:
 			if conn is None:
-				conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=10)
+				if u.scheme == "https":
+					conn = http.client.HTTPSConnection(
+						u.hostname, u.port or 443, timeout=10, context=ssl._create_unverified_context()
+					)
+				else:
+					conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=10)
 			body, ttfb, total = get(conn, u.path, headers)
 			out["playlist"].append((ttfb, total))
 			names = re.findall(r"^(seg-\d+\.ts)$", body.decode(), re.M)
