@@ -1,6 +1,6 @@
 # Test 93: Selective TS export, in shadow beside lane 2 and on feed 2
 
-**State: run; criteria 1–3 and 5–8 pass, 4 fails only on its wording; Part B, on feed 2, passes. On the pull request's build, `export ts --track` subscribes only to the selected tracks: nothing else crosses either relay hop, the PMT keeps the kept streams' PIDs and descriptors, and nothing kept loses a unit. Feed 2 carries such a selection, through copy switches.**
+**State: run; criteria 1–3 and 5–8 pass, 4 fails only on its wording; Part B, on feed 2, passes. On the pull request's build, since landed on `main` as `17a30d4`, `export ts --track` subscribes only to the selected tracks: nothing else crosses either relay hop, the PMT keeps the kept streams' PIDs and descriptors, and nothing kept loses a unit. Feed 2 carries such a selection, through copy switches.**
 
 ## Objective
 
@@ -53,7 +53,7 @@ The site agreed to a selection on feed 2, which feeds no IRD at present. Feed 2 
 
 ## Results
 
-One run of the six cells and one of `cbr`, December 2026, on `8029d7bb` `[unmerged]`. Relay traffic is steady state, from 20 s into the cell to its end.
+One run of the six cells and one of `cbr`, December 2026, on `8029d7bb`, the pull request's head. Relay traffic is steady state, from 20 s into the cell to its end.
 
 | Cell | Output PMT (PCR PID) | Output rate | Relay ingress | Relay egress |
 | --- | --- | --- | --- | --- |
@@ -76,7 +76,7 @@ One run of the six cells and one of `cbr`, December 2026, on `8029d7bb` `[unmerg
 
 ### Part B
 
-One B1 run and one B2 change and switch, December 2026; the export on `8029d7bb` `[unmerged]`, the lane's relays and importers on `0eb158ee`.
+One B1 run and one B2 change and switch, December 2026; the export on `8029d7bb`, the lane's relays and importers on `0eb158ee`.
 
 1. **B1: pass.** The export ran to the end through three switches ("broadcast replaced", each a new PMT version, 0 to 3). Every version lists only 0x6F and 0x79, and no excluded PID carries a packet. Each switch steps the PCR (by −25, +75 and −1,250 ms) with `discontinuity_indicator` set, and breaks continuity once on each PID under the same flag; elsewhere there is no continuity error and no PCR interval over 25 ms. Between switches the rate is 25,060,160 b/s exactly; the switches' gaps are filled with nulls (3.1 % of the file), so the output never stops. The rate over the whole file, +0.64 %, spans the PCR steps and measures nothing.
 2. **B2, the change: pass.** Feed 2 was dark for 7.1 s. Only `ma-window` re-entered the active state, and no unit's restart count moved. After the change the PMT is version 0 with 0x6F and 0x79 (PCR 0x6F), no excluded PID carries a packet, the rate is 25,060,160 b/s, nulls are 1.3 %, there is no continuity error, and the largest PCR interval is 25 ms. Before it, the excluded PIDs carried 0.244 Mb/s of the hand-off (0.220 Mb/s of payload: AC-3 0.192, teletext 0.028). Traffic from the primary's relay fell from 25.28 to 25.12 Mb/s, 0.165 Mb/s; the two windows are sequential on live content and the counter includes about 0.13 Mb/s that is not the export's, so this run bounds the saving only roughly; the shadow cells measured it exactly (result 3 above).
