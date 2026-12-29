@@ -219,6 +219,7 @@ remote_storm() {
 		>"logs/storm-agent-$1.log" 2>&1 <<'AGENT' &
 set -u
 pids=()
+trap '[ ${#pids[@]} -eq 0 ] || kill -KILL "${pids[@]}" 2>/dev/null' EXIT HUP INT TERM
 t0=$(date +%s%N)
 for ((g = 0; g <= TICKS; g++)); do
 	d=$(((t0 + g * 5000000000 - $(date +%s%N)) / 1000000))
@@ -230,7 +231,7 @@ for ((g = 0; g <= TICKS; g++)); do
 	pids=()
 	if [ "$g" -lt "$TICKS" ]; then
 		for ((i = 0; i < N; i++)); do
-			eval "$CMD" >/dev/null 2>&1 &
+			eval "exec $CMD" >/dev/null 2>&1 &
 			pids+=($!)
 		done
 	fi
