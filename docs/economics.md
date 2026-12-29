@@ -217,6 +217,13 @@ _The latency column is source-to-paced-egress over the public internet from a co
 
 **The satellite-hybrid model is favoured where hundreds of sites in one footprint share one feed and fades are rare and scattered; ten drivers decide it, all of them reasoned and none priced here.** The table above reads "incumbent" at a thousand destinations because every Internet-native option is unicast at the last mile. **The satellite-hybrid model of [Comparison](comparison.md) §1.2 is the incumbent's move in that square:** it keeps the space segment as the fan-out and buys internet capacity only for repair, which lets an operator trade fade margin — moving to a higher band, or running less of it — without ceding the route. No figure in this document prices it. There is no published satellite capacity rate to put on the ladder in §4.2, this repository has no fade statistics for any real estate, and nothing about the hybrid path has been measured here, so what follows is a decision framework rather than a model, and it is _reasoned_ throughout.
 
+| Model | What the IP path carries | Marginal cost of destination N |
+| --- | --- | --- |
+| C-band satellite primary | nothing | ~0 inside the footprint |
+| **Ku-band satellite + RIST repair** | only the blocks a site lost, while it is losing them | ~0 inside the footprint, plus that site's repair traffic |
+| Internet-native (MoQ, segmented HTTP) | the whole feed, to every destination, always | one unicast copy ([Comparison](comparison.md) §3) |
+| Point-to-point tunnels | the whole feed, to every destination, always | one session and one copy |
+
 | Driver | Pushes toward satellite-hybrid | Pushes toward fully Internet-native |
 | --- | --- | --- |
 | **Destinations inside one footprint** | hundreds to thousands, where satellite's marginal cost is already ~0 | tens, which never reach satellite's break-even and where IP linearity is cheap |
@@ -354,7 +361,7 @@ Same division measured in the data plane: pacing primitive general and upstream;
 **Platform maturity, which the model assumes away.**
 
 - **Is relay capacity a market the buyer can shop?** The cost case treats it as a commodity procurable from more than one supplier; relay portability is partial (§4.6; [Evidence](../lab/evidence.md) §5 row 9).
-- **What does relay memory cost to operate around?** On the retired quinn stack it was a sizing line rather than a restart cycle, since it plateaued softly, **budgeted at about 2–2.5× the slot ceiling per publisher**, and it landed on multi-channel relay density, not on audience: growth was flat across 0–4 subscribers. It was the QUIC library's per-stream slot; on the noq build one 24 h re-soak read the relay flat ([Evidence](../lab/evidence.md) §3.6). On the current stack whether every role converges over a week depends on the build, so no budget is derived for it ([Comparison](comparison.md) §11.1).
+- **What does relay memory cost to operate around?** On the retired quinn stack it was a sizing line rather than a restart cycle, since it plateaued softly, **budgeted at about 2–2.5× the slot ceiling per publisher**, and it landed on multi-channel relay density, not on audience: growth was flat across 0–4 subscribers. It was the QUIC library's per-stream slot; on the noq build one 24 h re-soak read the relay flat ([Evidence](../lab/evidence.md) §3.6). On the current stack whether every role converges over a week depends on the build, so no budget is derived for it ([Evidence](../lab/evidence.md) §3.6).
 - **How much of the operational-saving hypothesis survives running an immature platform to a broadcast SLA?** Staffing already outweighs the modelled transport line at single-route scale (§9). Only operation to an SLA would answer it.
 
 ---

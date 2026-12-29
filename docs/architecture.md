@@ -26,6 +26,7 @@ Status: working draft. Layer: **above the transport.** Scope: an end-to-end refe
   - [6.1 Lanes](#61-lanes)
   - [6.2 Media-aware survival](#62-media-aware-survival)
   - [6.3 Byte accuracy](#63-byte-accuracy)
+  - [6.4 Implementations](#64-implementations)
 - [7. Publishers](#7-publishers)
   - [7.1 Ingest](#71-ingest)
 - [8. Fan-out fabric (MoQ)](#8-fan-out-fabric-moq)
@@ -452,6 +453,20 @@ TDT/TOT are proxied from the source (EIT needs absolute UTC; TOT carries DST pol
 **Byte-accurate means intact and in order _when delivered_: the passthrough lane segments the TS without parsing it, and loses its timing because the transport is bursty, not a constant-rate pipe.** The loss is not from re-multiplexing. Path: CBR ingest → optional null stripping → object segmentation → bursty fabric delivery → edge reassembly → pacing (§4.1) → IRD egress. The **media-aware lane** differs at segmentation (demux to tracks); steps 2 and 6 are required either way.
 
 Byte-identity holds under reliable, complete delivery at TS-packet payload level, excluding nulls stripped in transit and deliberate PCR re-stamp — not under loss (§5.1).
+
+### 6.4 Implementations
+
+**Of three open MoQ implementations, only `moq-dev` covers publisher, relay and subscriber with a transport-stream lane**; `moq2ts` publishes transparent TS, and Cloudflare's `moq-rs` is transport only. Assessed from repositories and public documentation:
+
+|  | `moq-dev` | `moq2ts` / `moqxr` | Cloudflare `moq-rs` |
+| --- | --- | --- | --- |
+| Lane | media-aware, and whole-multiplex passthrough | **transparent TS** | none — transport only |
+| Scope | publisher, relay, subscriber | **publisher**, console receiver | protocol library, **relay**, sample clients |
+| Media format | `hang` catalog/container | MSF + MSFTS (`packaging: "mpeg2ts"`) | **deliberately none** |
+| Format standing | individual draft for its `mpegts` catalog section (demultiplexed carriage only) | **adopted WG format** + individual draft | N/A |
+| Wire versions | moq-lite 01–06, 07 opt-in and in progress; **MOQT 18, 20, 22** on upstream `main` from late October 2026, 14–22 before | MOQT 14, 16–18, 21, 22 | MOQT 14, 16 and 18 |
+| Source failover | route reselection; between importers, a marked switch to the newest (`export ts --stitch`) | N/A (publisher) | **none — publisher loss is terminal** |
+| Deployment | self-hosted, or hosted by moq.pro | self-hosted | **managed, provisioned by API** |
 
 ---
 
