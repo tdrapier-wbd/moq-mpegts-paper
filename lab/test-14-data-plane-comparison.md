@@ -227,16 +227,24 @@ _Measured, P1, wire domain: IP bytes on the primary's interface over each flow's
 
 **Putting segmented HTTP on HTTP/3 costs ~2.6 points of bandwidth against HTTP/2 on TCP** (1.056× against 1.029×), because QUIC's minimum 1200 B datagram charges 5.5 % framing where a 1500 B TCP path charges 2.7 %. The move to HTTP/3 buys loss resilience and no head-of-line blocking, and it is not free on the wire. Raising the datagram to 1452 B recovers a point of it.
 
-#### On a third source ([Evidence](evidence.md) §5 question 8), fixed before running
+#### On a third source ([Evidence](evidence.md) §3.5)
 
 Does the media-aware lane's ~1.03× of the non-null rate hold on content unlike the clip and the live feed? The sports cut is 24.955 Mb/s constant-rate with 21.1 % stuffing (19.69 Mb/s non-null), 18.4 Mb/s of 1080i H.264, three MP2 and one AC-3 audio PIDs, teletext and two SCTE-35 PIDs; the clip is 9.95 Mb/s with 4.57 % stuffing and one audio PID of each kind.
 
 - **Rig:** one host (the tertiary), loopback; `moq-relay` and `moq` at `main` `0696908f5`, the relay with GSO off; each source paced by `tsp -P regulate` into `import ts`, one `export ts` subscriber at a 2 s delay writing to nothing. T9's instrument through [`p1v-wire.sh`](scripts/p1v-wire.sh) `cap` and `sum` on `lo`: IP bytes from the relay's port over its steady seconds, and back to it. Four cells of 100 s: each source on the media-aware lane and on the passthrough lane ([`t14-stuffing.sh`](scripts/t14-stuffing.sh)).
-- **Criteria:**
+- **Criteria, fixed before running:**
   1. _Validity:_ the clip on the media-aware lane comes within 0.010 of T9's 1.029× of its non-null rate, and no forward datagram exceeds 1,252 B. Otherwise the sports cut is read only against the clip in the same rig.
   2. _The question:_ the sports cut on the media-aware lane costs 1.015–1.045× of its non-null rate (about 0.80–0.82× of its total). Outside that band, the measured ratio is reported with what sets it.
   3. _Reported:_ each source's passthrough ratio against its total rate, against the live feed's 1.054×.
 - **Limits:** one host, loopback; one run per cell; one new source; QUIC's default 1200 B datagram.
+
+**Results** (one run per cell; `MOQ_QUIC_MTU_DISCOVERY=false` holds the datagram the limits fix, 1,228 B on the wire, since current `main` enables path MTU discovery by default):
+
+1. **Valid.** The clip on the media-aware lane: 9,762,728 b/s, 1.0288× of its non-null rate; no datagram over 1,228 B. With discovery at its default, loopback grows datagrams to 1,480 B, and the clip costs 1.0196× of non-null (0.973× of total, T9's 1,452 B row), passthrough 1.0446× of total.
+2. **The cut as captured is not a valid source; its clean re-multiplex costs 1.029× of non-null, inside the band.** The capture carries continuity errors throughout (44–249 per 10 s), so the import drops damaged pictures, and its 3.2 s GOP exceeds the 2 s delay, so the export skips whole groups and the skip reaches the import's leg: the lane carried 15.2 Mb/s, 0.77× of non-null, which measures loss, not framing. _Labelled, after the fact:_ the source became the lane's own export of the cut (no continuity error; 21.12 Mb/s with 34.5 % stuffing, 13.1 Mb/s of video, the four audio PIDs, the same GOP) and the delay 8 s. The export then skipped nothing and delivered 99 % of the source's payload ([`t14-payload.py`](scripts/t14-payload.py), `KEEP=1 DELAY=8s`). `tsp regulate` paced this file at 0.913× of its nominal rate, so the ratio is taken against the passthrough cell on the same file: media-aware over passthrough 0.6392, times passthrough's 1.0548× of total, over the non-null share 0.6553, gives 1.029×. The same arithmetic on the clip returns its measured 1.0288×.
+3. **Passthrough costs the same on every source:** 1.0544× (clip) and 1.0551× (cut) of total at 1,228 B, against the live feed's 1.054×; 1.0446× and 1.0456× at 1,480 B.
+
+**Conclusion.** The media-aware lane's ~1.03× of the non-null rate holds on content with 7.5 times the clip's stuffing share and 1.5 times its video rate: what the lane costs is set by what it carries, as §3.5's arithmetic says. Two conditions bound it: an export delay longer than the source's GOP, without which the lane drops groups by design; and the datagram, which on current `main` follows the path's MTU and on a 1,500 B path takes about a point off both lanes.
 
 #### Why framing is derived rather than measured, and what was actually blocking it
 

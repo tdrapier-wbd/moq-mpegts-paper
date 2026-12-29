@@ -6,7 +6,8 @@
 #
 #   BIN=<bin dir> t14-stuffing.sh <source.ts>...   (under setsid; foreground)
 #
-# Env: OUT (~/t14s), SECS (100), WARM_S (10), PORT (4761).
+# Env: OUT (~/t14s), SECS (100), WARM_S (10), PORT (4761), KEEP (unset; 1 writes each export to
+# <cell>.ts, for the payload it delivered), DELAY (2s; the export's, longer than the source's GOP).
 # Prints, per cell, the source's rate and stuffing and p1v-wire.sh's sum; keeps every pcap.
 set -uo pipefail
 : "${BIN:?bin dir}"
@@ -55,7 +56,9 @@ for src in "$@"; do
 		moq_relay_public "127.0.0.1:$PORT" localhost --log-level warn
 		bg "$cell-relay" "$(printf '%q ' "$BIN/moq-relay" "${RELAY_ARGV[@]}")"
 		sleep 2
-		bg "$cell-sub" "$CLIENT_SH --broadcast t14s.$cell export ts ${pt[*]} ${MOQ_LAT[*]} 2s >/dev/null"
+		dest=/dev/null
+		[ -z "${KEEP:-}" ] || dest=$cell.ts
+		bg "$cell-sub" "$CLIENT_SH --broadcast t14s.$cell export ts ${pt[*]} ${MOQ_LAT[*]} ${DELAY:-2s} >$dest"
 		bg "$cell-import" "tsp -I file $src -P regulate -O file - | $CLIENT_SH --broadcast t14s.$cell import ts ${pt[*]}"
 		sleep "$WARM_S"
 		IFACE=lo bash "$HERE/p1v-wire.sh" cap "$cell.pcap" "$SECS" 127.0.0.1 "$PORT" 2>"$cell-cap.log"
