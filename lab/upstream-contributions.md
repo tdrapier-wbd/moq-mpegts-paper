@@ -371,7 +371,7 @@ Filed as [**#3925**](https://github.com/moq-dev/moq/issues/3925): conformant egr
 
 ### The export's release, paced on its PCR — reported as [#9476](https://github.com/moq-dev/moq/issues/9476), fixed by the maintainer as [#10829](https://github.com/moq-dev/moq/pull/10829)
 
-**Report.** The export wrote each frame as early as the receiver admitted, so a sender taking it as written put its writes on the wire: 18.7–31.3 Mb/s over 100 ms windows, a 2.53× largest 10 ms burst and a 26.6 ms largest gap, against 25.7–26.3 Mb/s, 1.21× and 3.1 ms through our pacer.
+**Report.** The export wrote each frame as early as the receiver admitted, so a sender taking it as written put its writes on the wire: a 2.53× largest 10 ms burst against 1.21× through our pacer (T89).
 
 **Fixed.** #10829 releases the rebuilt multiplex in runs of up to seven packets on its PCR clock, keeps PCRs through holes in media, and documents `--mux-rate 0` as unpadded. Verified on `main` `0eb158eed` ([T89](test-89-export-paced-at-site.md) Part A): 24.3–25.9 Mb/s over 100 ms padded.
 
