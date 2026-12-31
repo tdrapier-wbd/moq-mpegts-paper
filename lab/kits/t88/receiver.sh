@@ -15,14 +15,59 @@ OPT=/opt/$NAME ETC=/etc/$NAME UNIT=/etc/systemd/system/$NAME.service LINK=/usr/l
 NR=/etc/needrestart/conf.d/$NAME.conf
 SC=/etc/sysctl.d/90-$NAME.conf BUF=8388608
 REQUIRED=(RELAY_URL RELAY_FINGERPRINT TOKEN BROADCAST OUTPUT)
+WORK=$(mktemp -d)
+chmod 0755 "$WORK"
+trap 'rm -rf "$WORK"' EXIT
 
 ok() { printf '  ok    %s\n' "$*"; }
 fail() {
 	printf '  FAIL  %s\n' "$*"
 	exit 1
 }
-manifest() { sed -n "s/^$1=//p" "$PKG/MANIFEST"; }
+manifest() { sed -n "s/^$1=//p" "${2:-$PKG}/MANIFEST"; }
 need_root() { [ "$(id -u)" = 0 ] || fail "run this with sudo"; }
+moq_version() { moq --version 2>/dev/null | awk '{print $2}'; }
+
+# ARCH, the package family, and TSDuck's name for this distribution (TS), from os-release.
+platform() {
+	ARCH=$(uname -m)
+	[[ $ARCH == x86_64 || $ARCH == aarch64 ]] || fail "this package is for x86-64 or arm64; this host is $ARCH"
+	if command -v apt-get >/dev/null; then
+		FAMILY=deb
+	elif command -v dnf >/dev/null; then
+		FAMILY=rpm
+	else
+		fail "needs apt (Debian, Ubuntu) or dnf (RHEL 9 or later and its rebuilds)"
+	fi
+	local id ver like
+	read -r id ver like < <(. /etc/os-release && echo "$ID ${VERSION_ID%%.*} ${ID_LIKE:-}")
+	OS=$(. /etc/os-release && echo "$PRETTY_NAME")
+	case " $id $like " in
+	*" ubuntu "*) TS=ubuntu$ver ;;
+	" debian "*) TS=debian$ver ;;
+	*" rhel "*) TS=el$ver ;;
+	*) TS=none ;;
+	esac
+}
+
+# Sets FETCHED to a local copy of the pinned file KIND for PLATFORM, verified against its SHA-256:
+# from the package's packages/ directory, PACKAGE_MIRROR, or upstream.
+fetch() {
+	local sha url f
+	read -r sha url < <(awk -v k="$1" -v p="$2" '$1==k && $2==p {print $3, $4}' "$PKG/PACKAGES")
+	[ -n "${sha:-}" ] || fail "this package pins no $1 for $2"
+	f=$WORK/${url##*/}
+	if [ -e "$PKG/packages/${url##*/}" ]; then
+		cp "$PKG/packages/${url##*/}" "$f"
+	else
+		[ -z "${PACKAGE_MIRROR:-}" ] || url=${PACKAGE_MIRROR%/}/${url##*/}
+		curl -fsSL --retry 2 -o "$f" "$url" || fail "could not download $url"
+	fi
+	chmod 0644 "$f"
+	[ "$(sha256sum "$f" | cut -d' ' -f1)" = "$sha" ] ||
+		fail "${url##*/} does not match the SHA-256 this package pins; nothing installed"
+	FETCHED=$f
+}
 
 load() {
 	[ -r "${1:-}" ] || fail "settings file '${1:-}' not found or not readable"
@@ -37,52 +82,115 @@ load() {
 	RELAY_FINGERPRINT=$(tr -d ':' <<<"$RELAY_FINGERPRINT" | tr 'A-F' 'a-f')
 	[[ $RELAY_FINGERPRINT =~ ^[0-9a-f]{64}$ ]] ||
 		fail "RELAY_FINGERPRINT must be 64 hexadecimal characters (a SHA-256), colons allowed"
+	PROTOCOL=${PROTOCOL:-moq-lite-07}
+	[ "$PROTOCOL" = moq-lite-07-wip ] && PROTOCOL=moq-lite-07
 	ok "settings: all five values filled in"
 }
 
 check() {
 	echo "Checking (nothing is changed):"
-	[ "$(uname -m)" = x86_64 ] || fail "this package is for x86-64; this host is $(uname -m)"
-	ok "architecture x86-64"
+	platform
+	ok "$OS, $ARCH"
 	command -v systemctl >/dev/null || fail "systemd not found"
 	ok "systemd"
-	command -v tsp >/dev/null ||
-		fail "TSDuck not found (tsp): install TSDuck's package for this system from https://github.com/tsduck/tsduck/releases first"
-	ok "TSDuck $(tsp --version 2>&1 | grep -oE '[0-9]+\.[0-9]+-[0-9]+' | head -1)"
-	local have want
-	have=$(ldd --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+$')
-	want=$(manifest glibc_min)
-	[ -n "$have" ] && [ "$(printf '%s\n%s\n' "$want" "$have" | sort -V | head -1)" = "$want" ] ||
-		fail "needs glibc $want or later; this host has ${have:-none found}"
-	ok "glibc $have (needs $want)"
 	[ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ] ||
 		fail "the clock is not synchronised (timedatectl: NTPSynchronized=no); enable NTP or PTP first"
 	ok "clock synchronised"
 	(cd "$PKG" && sha256sum --quiet -c SHA256SUMS) || fail "package files do not match SHA256SUMS; download it again"
 	ok "package checksums"
+	if command -v tsp >/dev/null; then
+		ok "TSDuck $(tsp --version 2>&1 | grep -oE '[0-9]+\.[0-9]+-[0-9]+' | head -1), the host's own"
+	elif grep -q "^tsduck $TS-$ARCH " "$PKG/PACKAGES"; then
+		[ $FAMILY = deb ] || grep -qw epel < <(dnf -q repolist --enabled 2>/dev/null) ||
+			fail "TSDuck's $TS package needs libraries from EPEL, which is not enabled: enable it (Rocky, Alma: sudo dnf install epel-release; RHEL: https://docs.fedoraproject.org/en-US/epel/), then run this again"
+		ok "TSDuck: install adds TSDuck's $TS package"
+	else
+		fail "TSDuck is not installed, and TSDuck publishes no package for $OS: build it from source (https://tsduck.io/docs/tsduck-dev.html), then run this again"
+	fi
 	load "$1"
 	ip route get "${OUTPUT%:*}" >/dev/null 2>&1 || fail "no route to the output address ${OUTPUT%:*}"
 	ok "route to the output ${OUTPUT%:*}"
-	local err bytes
-	err=$(mktemp)
-	local sep='?'
-	[[ $RELAY_URL == *\?* ]] && sep='&'
-	bytes=$(MOQ_CONNECT="$RELAY_URL${sep}jwt=$TOKEN" timeout 20 "$PKG/bin/moq" \
-		--connect-version "${PROTOCOL:-moq-lite-07-wip}" --connect-tls-fingerprint "$RELAY_FINGERPRINT" --broadcast "$BROADCAST" export ts --passthrough --delay 2s \
-		2>"$err" | head -c 1880000 | wc -c)
+	local want bin err bytes
+	want=$(manifest moq_version)
+	if [ "$(moq_version)" = "$want" ]; then
+		bin=$(command -v moq)
+		ok "moq $want, installed"
+	else
+		fetch moq-tar "$ARCH"
+		tar -C "$WORK" -xzf "$FETCHED"
+		bin=$(find "$WORK" -path '*/bin/moq' -type f | head -1)
+		err=$("$bin" --version 2>&1) || fail "moq $want does not run on this host: ${err%%$'\n'*}"
+		ok "moq $want: pinned file verified, runs here; install adds its package"
+	fi
+	err=$WORK/pull.log
+	bytes=$(MOQ_CONNECT="$RELAY_URL" MOQ_CONNECT_TOKEN="$TOKEN" timeout 20 "$bin" \
+		--connect-version "$PROTOCOL" --connect-tls-fingerprint "$RELAY_FINGERPRINT" --broadcast "$BROADCAST" \
+		export ts --passthrough --delay 2s 2>"$err" | head -c 1880000 | wc -c)
 	if [ "$bytes" -lt 1880000 ]; then
 		local why="the relay did not answer within 20 s (network or firewall: outbound UDP to its port)"
+		sed -i -E 's/\x1b\[[0-9;]*m//g' "$err"
+		grep -q 'connected version=' "$err" && why="connected, but the relay sent nothing of $BROADCAST in 20 s: check the name, and that it is on air"
 		grep -qiE 'fingerprint|certificate' "$err" && why="the relay's certificate does not match RELAY_FINGERPRINT"
-		grep -qiE 'unauthori|forbidden|denied|401|403|token' "$err" && why="the relay refused the token"
-		grep -qiE 'not found|unannounced|no such broadcast' "$err" && why="the relay has no broadcast named $BROADCAST"
+		grep -qiE 'unauthori|forbidden|auth token' "$err" && why="the relay refused the token"
+		grep -qiE "invalid value .*connect-version" "$err" && why="PROTOCOL=$PROTOCOL is not a version this client speaks"
 		echo "  last lines from the client:"
-		sed -E 's/\x1b\[[0-9;]*m//g' "$err" | tail -5 | sed 's/^/        /'
-		rm -f "$err"
+		grep -v 'possible values\|^ *$' | tail -4 | cut -c1-200 | sed 's/^/        /'
 		fail "$why"
 	fi
-	rm -f "$err"
 	ok "relay reached, certificate matched, token accepted, $BROADCAST received"
 	echo "All checks passed."
+}
+
+installed() { if [ $FAMILY = deb ]; then dpkg-query -W -f '${Package}\n'; else rpm -qa --qf '%{NAME}\n'; fi | sort -u; }
+
+# Installs the pinned moq, and TSDuck if the host has none, through the host's package manager.
+# Records every package that appeared in $OPT/packages, the ones asked for marked with a *.
+packages() {
+	local want files=() top=() before log=$WORK/pkg.log
+	want=$(manifest moq_version)
+	if [ "$(moq_version)" != "$want" ]; then
+		fetch "moq-$FAMILY" "$ARCH" && files+=("$FETCHED") && top+=(moq)
+	fi
+	if ! command -v tsp >/dev/null; then
+		fetch tsduck "$TS-$ARCH" && files+=("$FETCHED") && top+=(tsduck)
+	fi
+	[ ${#files[@]} = 0 ] && { ok "moq $want and TSDuck already installed"; return 0; }
+	before=$(installed)
+	if [ $FAMILY = deb ]; then
+		{ apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q "${files[@]}"; } >"$log" 2>&1
+	else
+		dnf install -y -q "${files[@]}" >"$log" 2>&1
+	fi || {
+		tail -5 "$log" | sed 's/^/        /'
+		fail "the package manager could not install ${top[*]}"
+	}
+	install -d -m 0755 "$OPT"
+	{
+		printf '*%s\n' "${top[@]}"
+		comm -13 <(echo "$before") <(installed) | grep -vxE "$(
+			IFS='|'
+			echo "${top[*]}"
+		)"
+		cat "$OPT/packages" 2>/dev/null || true
+	} | sort -u >"$WORK/rec" && install -m 0644 "$WORK/rec" "$OPT/packages"
+	ok "installed ${top[*]} with $([ $FAMILY = deb ] && echo apt || echo dnf), from files matching their pins"
+}
+
+unpackage() {
+	[ -s "$OPT/packages" ] || return 0
+	local top=() deps=() p
+	mapfile -t top < <(sed -n 's/^\*//p' "$OPT/packages")
+	if [ $FAMILY = deb ]; then
+		apt-get purge -y -q "${top[@]}" >/dev/null 2>&1
+		# Only dependencies it brought that nothing else now needs.
+		mapfile -t deps < <(comm -12 <(grep -v '^\*' "$OPT/packages") \
+			<(apt-get -s autoremove 2>/dev/null | awk '/^Remv/{print $2}' | sort))
+		[ ${#deps[@]} = 0 ] || apt-get purge -y -q "${deps[@]}" >/dev/null 2>&1
+	else
+		dnf remove -y -q "${top[@]}" >/dev/null 2>&1
+	fi
+	for p in "${top[@]}"; do grep -qx "$p" < <(installed) && echo "  FAIL  package $p is still installed"; done
+	ok "removed the packages install added: ${top[*]}${deps:+ and ${#deps[@]} of their dependencies}"
 }
 
 unit() {
@@ -114,8 +222,8 @@ place() {
 	local v
 	v=$(manifest version)
 	install -d -m 0755 "$OPT/$v"
-	install -m 0755 "$PKG/bin/moq" "$PKG/run.sh" "$PKG/receiver.sh" "$OPT/$v/"
-	install -m 0644 "$PKG/MANIFEST" "$PKG/README.md" "$OPT/$v/"
+	install -m 0755 "$PKG/run.sh" "$PKG/receiver.sh" "$OPT/$v/"
+	install -m 0644 "$PKG/MANIFEST" "$PKG/PACKAGES" "$PKG/README.md" "$OPT/$v/"
 	ln -sfn "$OPT/$v" "$OPT/current"
 	ln -sfn "$OPT/current/receiver.sh" "$LINK"
 	ok "version $v in $OPT/$v"
@@ -141,11 +249,19 @@ raise_buffers() {
 		[ "$v" -lt "$BUF" ] && lines+=("# was: $k = $v" "$k = $BUF")
 	done
 	[ ${#lines[@]} = 0 ] && { ok "UDP buffers already allowed 8 MB or more"; return 0; }
+	[ -d "${SC%/*}" ] || lines+=("# made: ${SC%/*}")
+	install -d -m 0755 "${SC%/*}"
 	{
 		echo "# $NAME: room for the 8 MB UDP buffers its client asks for. uninstall restores the values below."
 		printf '%s\n' "${lines[@]}"
 	} >"$SC"
-	sysctl -q -p "$SC" >/dev/null || fail "could not raise the UDP buffer limits ($SC)"
+	sysctl -q -p "$SC" >/dev/null 2>&1
+	for k in net.core.rmem_max net.core.wmem_max; do
+		[ "$(sysctl -n "$k")" -ge "$BUF" ] && continue
+		restore_buffers
+		printf '  warn  %s\n' "the kernel refused to raise $k (in a container?); the service runs on the host's limits, and its journal warns of them"
+		return 0
+	done
 	ok "UDP buffers allowed up to 8 MB ($SC)"
 }
 
@@ -155,16 +271,18 @@ restore_buffers() {
 	while read -r k v; do
 		[ "$(sysctl -n "$k")" = "$BUF" ] && sysctl -q -w "$k=$v" >/dev/null
 	done < <(sed -n 's/^# was: \([a-z_.]*\) = \([0-9]*\)$/\1 \2/p' "$SC")
+	k=$(sed -n 's/^# made: //p' "$SC")
 	rm -f "$SC"
+	[ -z "$k" ] || rmdir "$k" 2>/dev/null
 }
 
-# A process still mapping a library an update has replaced.
+# A process still mapping a library, or running a binary, an update has replaced.
 stale() {
 	local cg p
 	cg=$(systemctl show "$NAME" -p ControlGroup --value 2>/dev/null)
 	[ -n "$cg" ] && [ -r "/sys/fs/cgroup$cg/cgroup.procs" ] || return 1
 	while read -r p; do
-		grep -qsE '\.so[^ ]* \(deleted\)$' "/proc/$p/maps" && return 0
+		grep -qsE '(\.so[^ ]*|/bin/[^ /]+) \(deleted\)$' "/proc/$p/maps" && return 0
 	done <"/sys/fs/cgroup$cg/cgroup.procs"
 	return 1
 }
@@ -174,6 +292,7 @@ install_() {
 	[ -e "$UNIT" ] && fail "already installed; use upgrade, or uninstall first"
 	check "${1:-}" || exit 1
 	echo "Installing:"
+	packages
 	id "$NAME" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin "$NAME"
 	ok "service user $NAME"
 	place
@@ -185,14 +304,14 @@ install_() {
 	unit >"$UNIT"
 	systemctl daemon-reload && systemctl enable --now "$NAME" >/dev/null 2>&1 || fail "the service did not start"
 	ok "service $NAME enabled and started"
-	sleep 15
+	sleep 20
 	status
 }
 
 status() {
 	local v
-	v=$(sed -n 's/^version=//p' "$OPT/current/MANIFEST" 2>/dev/null)
-	echo "$NAME ${v:-not installed}"
+	v=$(manifest version "$OPT/current" 2>/dev/null)
+	echo "$NAME ${v:-not installed}, moq $(moq_version)"
 	systemctl show "$NAME" -p ActiveState -p SubState -p NRestarts -p ActiveEnterTimestamp 2>/dev/null |
 		sed 's/^/  /'
 	local s since run=()
@@ -219,23 +338,26 @@ upgrade() {
 	need_root
 	[ -e "$UNIT" ] || fail "not installed; use install"
 	[ "$PKG" != "$(readlink -f "$OPT/current")" ] || fail "run upgrade from the new package's directory"
-	[ "$(manifest version)" != "$(sed -n 's/^version=//p' "$OPT/current/MANIFEST")" ] ||
+	[ "$(manifest version)" != "$(manifest version "$OPT/current")" ] ||
 		fail "version $(manifest version) is already installed"
 	check "$ETC/receiver.env" || exit 1
 	echo "Upgrading:"
+	packages
 	place
 	hold_restarts
 	raise_buffers
 	unit >"$UNIT"
 	systemctl daemon-reload && systemctl restart "$NAME" || fail "the service did not restart"
-	ok "service restarted on $(manifest version)"
-	sleep 15
+	ok "service restarted on $(manifest version), moq $(moq_version)"
+	sleep 20
 	status
 }
 
 uninstall() {
 	need_root
+	platform
 	systemctl disable --now "$NAME" >/dev/null 2>&1
+	unpackage
 	rm -f "$UNIT" "$LINK" "$NR"
 	restore_buffers
 	systemctl daemon-reload

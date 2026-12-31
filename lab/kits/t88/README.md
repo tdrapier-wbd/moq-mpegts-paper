@@ -4,8 +4,9 @@ This package receives one MPEG-TS service over MoQ from a relay on the internet 
 
 ## What you need
 
-- A Linux x86-64 host with systemd (a VM is fine), its clock kept by NTP or PTP. `MANIFEST` lists the oldest glibc it runs on; `check` tests it.
-- TSDuck installed on it (`tsp`), which sends the UDP. Debian, Ubuntu, Fedora and Arch do not package it: install TSDuck's own package from its [releases](https://github.com/tsduck/tsduck/releases), built for Ubuntu 24.04 and 26.04, Debian 13, Fedora 44 and RHEL 10. On Ubuntu 24.04, for example: `sudo apt-get install ./tsduck_<version>.ubuntu24_amd64.deb`.
+- A Linux host, x86-64 or arm64, with systemd (a VM is fine), its clock kept by NTP or PTP: Ubuntu 24.04 or 26.04, Debian 13, or RHEL 9 or 10 and their rebuilds (Rocky, Alma) with [EPEL](https://docs.fedoraproject.org/en-US/epel/) enabled.
+- Two programs, which install adds through your package manager (`apt` or `dnf`) unless the host has them: `moq`, which receives, from the MoQ project's release, and TSDuck (`tsp`), which sends the UDP, from TSDuck's. The package names each file and its SHA-256 in `PACKAGES`, and installs nothing that does not match; it adds no repository or signing key. A host with TSDuck already (any recent version) keeps its own. On other distributions, such as Ubuntu 22.04 or Debian 12, `moq` runs but TSDuck publishes no package: [build TSDuck](https://tsduck.io/docs/tsduck-dev.html) first.
+- HTTPS from that host to `github.com`, where both releases are, or the files of `PACKAGES` in a `packages/` directory beside `receiver.sh`, or on your own mirror, named in `receiver.env` as `PACKAGE_MIRROR`.
 - Outbound UDP from that host to the relay's port, which is in the relay address. No inbound port is opened.
 - A route from it to your UDP destination.
 - Four values from the sender: the relay address, its certificate fingerprint, a token and the broadcast name.
@@ -25,13 +26,13 @@ This package receives one MPEG-TS service over MoQ from a relay on the internet 
    ./receiver.sh check receiver.env
    ```
 
-4. Install. It runs the same checks first, then starts the service and prints its status:
+4. Install. It runs the same checks first, installs the two programs, then starts the service and prints its status:
 
    ```bash
    sudo ./receiver.sh install receiver.env
    ```
 
-The service should be live on your equipment within about 15 s. Once installed, you can delete the `receiver.env` you filled in: the service keeps its own copy, readable by root only. Where the host's kernel caps UDP socket buffers below the 8 MB the service asks for (stock Ubuntu does), install raises the two limits, `net.core.rmem_max` and `net.core.wmem_max`, in `/etc/sysctl.d/90-moq-receiver.conf`; `uninstall` puts them back.
+The service should be live on your equipment within about 20 s. Once installed, you can delete the `receiver.env` you filled in: the service keeps its own copy, readable by root only. Where the host's kernel caps UDP socket buffers below the 8 MB the service asks for (stock Ubuntu does), install raises the two limits, `net.core.rmem_max` and `net.core.wmem_max`, in `/etc/sysctl.d/90-moq-receiver.conf`; `uninstall` puts them back.
 
 ## Is it working?
 
@@ -51,13 +52,13 @@ sudo systemctl restart moq-receiver
 
 ## Upgrade and remove
 
-To upgrade, unpack the new package and run its own copy (your settings are kept):
+To upgrade, unpack the new package and run its own copy (your settings are kept, and `moq` moves to the version the new package pins):
 
 ```bash
 cd moq-receiver-<new-version> && sudo ./receiver.sh upgrade
 ```
 
-To remove everything the package installed (the service, its user, its files and settings) and confirm nothing is left:
+To remove everything the package installed (the service, its user, its files and settings, and the programs it added with the dependencies they brought, unless something else now needs them) and confirm nothing is left:
 
 ```bash
 sudo moq-receiver uninstall
