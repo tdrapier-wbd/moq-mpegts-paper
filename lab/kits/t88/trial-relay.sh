@@ -14,7 +14,7 @@
 set -euo pipefail
 ETC=/etc/moq-trial UNITS=/etc/systemd/system USR=ubuntu ROOT=t88 AUTH_PORT=4441
 # moq-lite-06 has no SUBSCRIBE_SKIP or GROUP_END, so its exports log false skips (moq#10014).
-PROTOCOL=moq-lite-07-wip
+PROTOCOL=moq-lite-07
 GROUP=239.255.0.1:5000
 NAMES=(moq-trial-pub-ma moq-trial-pub-pt moq-trial-relay moq-trial-auth)
 
