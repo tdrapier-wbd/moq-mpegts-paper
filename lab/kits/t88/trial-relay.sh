@@ -5,14 +5,17 @@
 #
 #   trial-relay.sh install --bin DIR --public IP [--port 4480]   as root; keeps an existing cert and key
 #   trial-relay.sh token --id NAME [--broadcast pt|ma] [--days 30]  a subscribe token on stdout
+#   trial-relay.sh revoke --id NAME                               end NAME's tokens and live sessions
 #   trial-relay.sh fingerprint                                    the certificate's SHA-256
 #   trial-relay.sh status | uninstall
 #
 # The relay listens on the host's private address; receivers dial https://<public IP>:<port>/t88
-# and pin the fingerprint. Tokens from this key admit nothing on any other relay.
+# and pin the fingerprint. Tokens from this relay's keys admit nothing on any other relay. Each NAME
+# gets its own signing key, so revoking one site leaves the others and the publishers connected; a
+# token issued after a revoke comes from a new key, and the revoked tokens stay refused.
 
 set -euo pipefail
-ETC=/etc/moq-trial UNITS=/etc/systemd/system USR=ubuntu ROOT=t88 AUTH_PORT=4441
+ETC=/etc/moq-trial UNITS=/etc/systemd/system USR=ubuntu ROOT=t88 AUTH_PORT=4441 INTERNAL_PORT=4442
 # moq-lite-06 has no SUBSCRIBE_SKIP or GROUP_END, so its exports log false skips (moq#10014).
 PROTOCOL=moq-lite-07
 GROUP=239.255.0.1:5000
@@ -41,7 +44,7 @@ install_trial() {
 	addr=$(ip -4 route get 1.1.1.1 | sed -nE 's/.* src ([0-9.]+).*/\1/p')
 	[ -n "$addr" ] || die "install: no private address found"
 
-	mkdir -p "$ETC/pub"
+	mkdir -p "$ETC/pub" "$ETC/sites"
 	if [ ! -s "$ETC/cert.pem" ]; then
 		(umask 077 && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 \
 			-subj "/CN=$public" -addext "subjectAltName=IP:$public,IP:$addr" \
@@ -70,6 +73,10 @@ install_trial() {
 		"/bin/bash -o pipefail -c 'tsp -I ip $GROUP --local-address 127.0.0.1 --buffer-size 16777216 -O file - | $bin/moq --connect-version $PROTOCOL --connect-tls-fingerprint $fp --broadcast ma import ts --program 1'"
 	unit moq-trial-pub-pt "T88 trial import, passthrough (pt)" moq-trial-relay.service \
 		"/bin/bash -o pipefail -c 'tsp -I ip $GROUP --local-address 127.0.0.1 --buffer-size 16777216 -O file - | $bin/moq --connect-version $PROTOCOL --connect-tls-fingerprint $fp --broadcast pt import ts --passthrough'"
+	# `revoke` re-checks live sessions through this listener; a drop-in sorting after it may move it.
+	mkdir -p "$UNITS/moq-trial-relay.service.d"
+	printf '[Service]\nEnvironment=MOQ_INTERNAL_LISTEN=127.0.0.1:%s\n' "$INTERNAL_PORT" \
+		>"$UNITS/moq-trial-relay.service.d/internal.conf"
 	systemctl daemon-reload
 	for n in moq-trial-auth moq-trial-relay moq-trial-pub-ma moq-trial-pub-pt; do
 		systemctl reset-failed "$n" 2>/dev/null || true
@@ -113,9 +120,32 @@ token() {
 		*) die "token: unknown option $1" ;;
 		esac
 	done
-	[ -n "$id" ] || die "token: --id NAME is required, to revoke it by"
-	"$(conf BIN)/moq" auth sign --key "$ETC/t88.jwk" --root "$ROOT" --subscribe "$bcast" \
+	site_id token "$id"
+	if [ ! -s "$ETC/sites/$id.jwk" ]; then
+		mkdir -p "$ETC/sites"
+		(umask 077 && "$(conf BIN)/moq" auth generate --algorithm ES256 --id "site-$id" \
+			--out "$ETC/sites/$id.jwk" --public "$ETC/pub/site-$id.jwk") >/dev/null
+		chmod 0644 "$ETC/pub/site-$id.jwk"
+	fi
+	"$(conf BIN)/moq" auth sign --key "$ETC/sites/$id.jwk" --root "$ROOT" --subscribe "$bcast" \
 		--ttl "${days}d" --id "$id"
+}
+
+site_id() {
+	[[ $2 =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "$1: --id NAME takes lower-case letters, digits and '-'"
+}
+
+revoke() {
+	local id="" listen
+	[ "${1:-}" = --id ] && id=${2:-}
+	site_id revoke "$id"
+	[ -e "$ETC/pub/site-$id.jwk" ] || die "revoke: no key for '$id'"
+	rm -f "$ETC/pub/site-$id.jwk" "$ETC/sites/$id.jwk"
+	listen=$(systemctl show moq-trial-relay -p Environment | grep -oE 'MOQ_INTERNAL_LISTEN=[^ ]+' | tail -1 | cut -d= -f2)
+	[ -n "$listen" ] || die "revoke: key removed, but the relay has no internal listener: live sessions last until they reconnect (re-run install)"
+	"$(conf BIN)/moq" auth revalidate --internal-url "http://$listen" --prefix "$ROOT" >/dev/null ||
+		die "revoke: key removed, but the relay did not re-check its sessions at $listen"
+	echo "revoked $id: its tokens are refused and its sessions re-checked"
 }
 
 case ${1:-} in
@@ -129,6 +159,11 @@ token)
 	shift
 	token "$@"
 	;;
+revoke)
+	need_root
+	shift
+	revoke "$@"
+	;;
 fingerprint) fingerprint ;;
 status)
 	for n in "${NAMES[@]}"; do
@@ -141,8 +176,10 @@ uninstall)
 		systemctl disable --now "$n" >/dev/null 2>&1 || true
 		rm -f "$UNITS/$n.service"
 	done
+	rm -f "$UNITS/moq-trial-relay.service.d/internal.conf"
+	rmdir "$UNITS/moq-trial-relay.service.d" 2>/dev/null || true
 	systemctl daemon-reload
 	rm -rf "$ETC"
 	;;
-*) die "usage: trial-relay.sh install --bin DIR --public IP [--port P] | token --id NAME [--broadcast pt|ma] [--days N] | fingerprint | status | uninstall" ;;
+*) die "usage: trial-relay.sh install --bin DIR --public IP [--port P] | token --id NAME [--broadcast pt|ma] [--days N] | revoke --id NAME | fingerprint | status | uninstall" ;;
 esac

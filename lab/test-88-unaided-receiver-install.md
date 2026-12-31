@@ -110,7 +110,33 @@ Run with [`t88-containers.sh`](scripts/t88-containers.sh) under Docker on an arm
 - **Criterion 6, pass.** On Ubuntu 22.04 `check` stops at TSDuck, naming a source build. TSDuck's EL packages need `librist` and `srt-libs` from EPEL: on Rocky without EPEL the first `install` failed in a single `dnf` transaction, installing nothing, and `check` now refuses there, naming EPEL.
 - **Defects fixed in 0.2**, besides the two above: `install` reported the UDP limits raised when the kernel had refused (it now reads them back and warns), it failed where `/etc/sysctl.d` does not exist, as on a minimal EL image (it now makes the directory, and removes it again), and `status` looked 1 s before the first output sample. The last full runs, on Ubuntu arm64 and on Rocky with TSDuck installed by the package, are of 0.2.1 as it stands.
 
-**What the route still leaves an enterprise operator.** Each upgrade of `moq` is a release of this package, re-rehearsed, not a host update: upstream releases weekly, with breaking changes, as this rehearsal's protocol rename shows. TSDuck's pins are only as good as the release GitHub served when the package was built, and EL needs EPEL. The package itself carries checksums but no signature, so its pins are as trustworthy as the channel that delivers it. The relay's certificate is self-signed and pinned, the token arrives by email and has no rotation, and health is read from the journal and `status`, not exported to monitoring.
+**What the route still leaves an enterprise operator.** Each upgrade of `moq` is a release of this package, re-rehearsed, not a host update: upstream releases weekly, with breaking changes, as this rehearsal's protocol rename shows. TSDuck's pins are only as good as the release GitHub served when the package was built, and EL needs EPEL. The package itself carries checksums but no signature, so its pins are as trustworthy as the channel that delivers it. The relay's certificate is self-signed and pinned, the token arrives by email, rotates only by expiry and binds to no installation (§ Handover readiness), and health is read from the journal and `status`, not exported to monitoring.
+
+## Handover readiness
+
+**The gate.** Nothing goes to the site until each holds:
+
+1. Both trial relays run the release the package pins (relay 0.22.6, `moq` 0.22.11, `moq-lite-07`).
+2. From outside the hosts' network, `check` with the site's own token passes against each relay on `pt`.
+3. The site has its own token from each relay (`trial-relay.sh token --id <site>`), lasting the trial and a week, its expiry date stated in the email; `revoke` has passed the check below.
+4. Both fingerprints and the package's SHA-256 are read to him on a second channel, not only written in the email.
+5. The package is the one rehearsed, and no `moq` release since has changed what it negotiates; otherwise it is rehearsed again.
+6. The author's go-ahead, and the site's agreement to the window, the announced relay restart and the probe readings step 5 of the procedure asks for.
+
+**Signing: none for this trial.** The SHA-256 read on a second channel authenticates the package as well as a signature whose key would come in the same email. Inside it, `moq`'s files carry upstream's provenance attestations, verified when the package is built; TSDuck's are pinned by hash only. An enterprise route is not a signed tarball but a package repository with signed metadata, under a key the operator enrols once, so installs and upgrades pass through its own package controls; or a provenance attestation on our package, built in CI. Either is built when a second site is in view.
+
+**Tokens.** A token is a bearer credential: whoever holds it can subscribe to the one broadcast its scope names on that relay until it expires (30 days by default). It travels by email and sits in `/etc/moq-receiver/receiver.env`, readable by root only, in no argument list or journal (criterion 3). The pinned certificate defeats an impostor relay, not a copied token, and nothing binds a token to an installation (§ Limits, _No enrolment_). Rotation is expiry: the next token is issued before the last lapses, and the site replaces it in that file and restarts `moq-receiver`. Up to 0.2.1 every receiver token came from the relay's one key, which also signs its publishers', and `moq auth serve` keeps no list of refused tokens, so revoking one site meant a new key for everyone. `trial-relay.sh` now gives each site its own key; `revoke` deletes it and has the relay re-check its sessions through its internal listener.
+
+**Revocation check, fixed before running.** `trial-relay.sh`'s commands as plain processes on one machine ([`t88-revoke-check.sh`](scripts/t88-revoke-check.sh)), relay 0.22.6 and `moq` 0.22.11, a live publisher of `pt`, two sites' receivers:
+
+1. Each site's token, from its own key, pulls `pt`.
+2. With site A's key deleted, a new connection on A's token is refused and one on B's admitted.
+3. After the re-check, A's live session ends within 5 s, while B's and the publisher's keep delivering for the next 10 s.
+4. A token issued to A after the revoke connects, and A's first token is still refused.
+
+Reported beside them: whether A's live session outlasts the deleted key without the re-check.
+
+**Result: all four pass** (one run). Each site's pull delivered about 1.7 MB in 6 s. With A's key deleted its new pull was refused as `unauthorized` and B's admitted, but **A's live session kept delivering (1.9 MB in the next 5 s): deleting a key alone revokes nothing live**. After the re-check A's receiver had exited `unauthorized` within 5 s, while B's delivered 3.8 MB over the next 10 s and the publisher ran on. A's reissued token delivered and its first stayed refused. `trial-relay.sh` itself, installed on a hand-off host's trial relay under systemd, did the same: a live receiver there ended `unauthorized` at `revoke`, and its token was refused after. Not run here: a revoked kit's service, which restarts on exit, should go on restarting against the refusal, `NRestarts` climbing in `status`, until it is stopped.
 
 ## Limits, stated in advance
 
