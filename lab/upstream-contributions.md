@@ -146,7 +146,7 @@ Export waited for every SI entry, so a track that never resolved left the progra
 
 ### SRT caller key length — landed
 
-**Report** ([#12395](https://github.com/moq-dev/moq/issues/12395)): an encrypted `moq` SRT caller always keys AES-128, which a libsrt AES-256 listener silently adopts ([T94](test-94-srt-passthrough.md) B3). **State:** both landed on `main`, unreleased: a caller-selectable AES-128/192/256 key length ([#12699](https://github.com/moq-dev/moq/pull/12699)) and a listener's minimum ([#12848](https://github.com/moq-dev/moq/pull/12848), over kodecs#359). Verified on `main` `0696908f5` (T94 run 3): AES-256 either way; a shorter caller refused; no key length still AES-128.
+**Report** ([#12395](https://github.com/moq-dev/moq/issues/12395)): an encrypted `moq` SRT caller always keys AES-128, which a libsrt AES-256 listener silently adopts ([T94](test-94-srt-passthrough.md) B3). **State:** both on `main` for 0.23 and in no release (`moq` 0.22.11 has no key-length option): a caller-selectable AES-128/192/256 key length ([#12699](https://github.com/moq-dev/moq/pull/12699)) and a listener's minimum ([#12848](https://github.com/moq-dev/moq/pull/12848), over kodecs#359). Verified on `main` `0696908f5` (T94 run 3): AES-256 either way; a shorter caller refused; no key length still AES-128.
 
 ### SRT playback pacing at contribution rate — offered
 
@@ -375,7 +375,7 @@ Filed as [**#3925**](https://github.com/moq-dev/moq/issues/3925): conformant egr
 
 **Fixed.** #10829 releases the rebuilt multiplex in runs of up to seven packets on its PCR clock, keeps PCRs through holes in media, and documents `--mux-rate 0` as unpadded. Verified on `main` `0eb158eed` ([T89](test-89-export-paced-at-site.md) Part A): 24.3–25.9 Mb/s over 100 ms padded.
 
-**State.** Closed; not in 0.22.2. Site readings [reported](https://github.com/moq-dev/moq/pull/10829#issuecomment-7488477635), T89 Part B: padded, gaps no larger than groomed; an undated PCR drift alarm keeps the groomer.
+**State.** Closed; released in `moq` 0.22.5, with #10873 and #10883. Site readings [reported](https://github.com/moq-dev/moq/pull/10829#issuecomment-7488477635), T89 Part B: padded, gaps no larger than groomed; an undated PCR drift alarm keeps the groomer.
 
 ### T-STD conformance of the TS export — taken up upstream, and merged as the fixed-delay export, which carries every track of a broadcast clip with its clock in tolerance
 
